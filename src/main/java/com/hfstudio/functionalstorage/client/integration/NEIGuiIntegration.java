@@ -3,12 +3,17 @@ package com.hfstudio.functionalstorage.client.integration;
 import java.util.function.Predicate;
 
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.hfstudio.functionalstorage.FunctionalStorage;
+import com.hfstudio.functionalstorage.api.storage.BigFluidStack;
 import com.hfstudio.functionalstorage.client.gui.GuiStorage;
 import com.hfstudio.functionalstorage.client.gui.GuiUpgrade;
+import com.hfstudio.functionalstorage.common.container.ContainerDrawer;
 import com.hfstudio.functionalstorage.common.network.GhostFilterMessage;
+import com.hfstudio.functionalstorage.common.tile.controller.AdaptiveMatrixTile;
 
 import codechicken.nei.ItemPanels;
 import codechicken.nei.NEIClientConfig;
@@ -18,17 +23,58 @@ import codechicken.nei.api.API;
 import codechicken.nei.api.INEIGuiHandler;
 import codechicken.nei.api.ItemFilter;
 import codechicken.nei.guihook.GuiContainerManager;
+import codechicken.nei.guihook.IContainerObjectHandler;
+import codechicken.nei.item.ItemFluidDisplay;
 import cpw.mods.fml.common.Optional;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
 @SideOnly(Side.CLIENT)
-@Optional.Interface(iface = "codechicken.nei.api.INEIGuiHandler", modid = "NotEnoughItems")
-public class NEIGuiIntegration implements INEIGuiHandler {
+@Optional.InterfaceList({ @Optional.Interface(iface = "codechicken.nei.api.INEIGuiHandler", modid = "NotEnoughItems"),
+    @Optional.Interface(iface = "codechicken.nei.guihook.IContainerObjectHandler", modid = "NotEnoughItems") })
+public class NEIGuiIntegration implements INEIGuiHandler, IContainerObjectHandler {
 
     @Optional.Method(modid = "NotEnoughItems")
     public static void register() {
-        API.registerNEIGuiHandler(new NEIGuiIntegration());
+        NEIGuiIntegration handler = new NEIGuiIntegration();
+        API.registerNEIGuiHandler(handler);
+        GuiContainerManager.addObjectHandler(handler);
+    }
+
+    @Override
+    public void guiTick(GuiContainer gui) {}
+
+    @Override
+    public void refresh(GuiContainer gui) {}
+
+    @Override
+    public void load(GuiContainer gui) {}
+
+    @Override
+    @Optional.Method(modid = "NotEnoughItems")
+    public ItemStack getStackUnderMouse(GuiContainer gui, int mouseX, int mouseY) {
+        if (!(gui instanceof GuiStorage drawer)) return null;
+        if (GuiContainerManager.getManager(gui)
+            .objectUnderMouse(mouseX, mouseY)) return null;
+        Slot slot = drawer.getSlotAt(mouseX, mouseY);
+        if (!(slot instanceof ContainerDrawer.StorageSlot)) return null;
+        ContainerDrawer menu = (ContainerDrawer) gui.inventorySlots;
+        int index = slot.getSlotIndex();
+        if (!AdaptiveMatrixTile.TERMINAL_FLUIDS.equals(menu.getTransferResourceKind(index))) return null;
+        BigFluidStack stored = menu.getTransferFluidSnapshot(index);
+        FluidStack fluid = stored.getTemplate();
+        // Fluid slots have no vanilla item stack; expose their synchronized type to NEI.
+        return fluid == null ? null : ItemFluidDisplay.createStack(fluid.getFluid(), stored.getAmount());
+    }
+
+    @Override
+    public boolean objectUnderMouse(GuiContainer gui, int mouseX, int mouseY) {
+        return false;
+    }
+
+    @Override
+    public boolean shouldShowTooltip(GuiContainer gui) {
+        return true;
     }
 
     @Optional.Method(modid = "NotEnoughItems")
