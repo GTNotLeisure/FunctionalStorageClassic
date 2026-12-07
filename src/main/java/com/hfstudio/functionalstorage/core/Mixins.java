@@ -11,6 +11,9 @@ public enum Mixins implements IMixins {
     BOGO_SORTER_DROP_OFF(new MixinBuilder().addCommonMixins("bogosorter.MixinDropOffHandler")
         .addRequiredMod(Mods.InventoryBogoSorter)
         .setPhase(Phase.LATE)),
+    BOGO_SORTER_DRAWER_SLOTS(new MixinBuilder().addCommonMixins("bogosorter.MixinSortHandler")
+        .addRequiredMod(Mods.InventoryBogoSorter)
+        .setPhase(Phase.LATE)),
     OK_BACKPACK_DEPOSIT(new MixinBuilder().addCommonMixins("okbackpack.MixinInventoryInteractionHelpers")
         .addRequiredMod(Mods.OKBackpack)
         .setPhase(Phase.LATE)),
