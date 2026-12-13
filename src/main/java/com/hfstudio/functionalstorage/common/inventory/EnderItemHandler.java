@@ -9,7 +9,7 @@ public class EnderItemHandler extends BigItemHandler {
     private boolean initialized;
     private boolean locked;
     private boolean voiding;
-    private boolean automationLocking = true;
+    private boolean automationLocking;
     private boolean automationLockingInitialized;
 
     public EnderItemHandler(int slots) {

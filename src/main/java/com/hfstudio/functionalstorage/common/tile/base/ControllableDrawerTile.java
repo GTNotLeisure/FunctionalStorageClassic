@@ -580,7 +580,7 @@ public abstract class ControllableDrawerTile extends TileEntity implements Capab
             && drawerOptions.isShowItemRender() == FunctionalStorageConfig.CLIENT.defaultShowItemRender
             && drawerOptions.isShowUpgrades() == FunctionalStorageConfig.CLIENT.defaultShowUpgrades
             && drawerOptions.getAdvancedValue(ConfigurationAction.INDICATOR) == 0
-            && drawerOptions.isActive(ConfigurationAction.AUTOMATION_LOCKING);
+            && !drawerOptions.isActive(ConfigurationAction.AUTOMATION_LOCKING);
     }
 
     public void loadFromItemStack(@Nonnull ItemStack stack) {
