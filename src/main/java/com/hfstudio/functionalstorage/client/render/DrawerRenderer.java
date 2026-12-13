@@ -541,7 +541,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         for (int slot = 0; slot < count; slot++) {
             ItemStack stack = slot < drawer.getStorageUpgradeSlots() ? drawer.getStorageUpgrade(slot)
                 : drawer.getUtilityUpgrade(slot - drawer.getStorageUpgradeSlots());
-            renderFlatStack(stack, 0.12F + slot * 0.1F, 0.91F, 0.085F);
+            float x = 0.88F - (count - 1 - slot) * 0.1F;
+            renderFlatStack(stack, x, 0.91F, 0.085F);
         }
         if (drawer instanceof EnderDrawerTile && drawer.voidsOverflow()) {
             if (voidBadge == null) voidBadge = new ItemStack(RegistrationHandler.voidUpgrade);
