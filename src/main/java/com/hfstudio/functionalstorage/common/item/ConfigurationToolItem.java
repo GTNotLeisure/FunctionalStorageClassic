@@ -106,15 +106,22 @@ public class ConfigurationToolItem extends LayeredToolItem {
             return true;
         }
         drawer.applyConfiguration(action);
-        if (action == ConfigurationAction.INDICATOR || action == ConfigurationAction.ADAPTIVE_CELLS) {
+
+        int feedbackMsgValue = -1;
+
+        switch (action) {
+            case AUTOMATION_LOCKING -> feedbackMsgValue = drawer.getDrawerOptions()
+                .isActive(action) ? 1 : 0;
+            case INDICATOR, ADAPTIVE_CELLS -> feedbackMsgValue = drawer.getDrawerOptions()
+                .getAdvancedValue(action);
+        }
+
+        if (feedbackMsgValue != -1) {
             ToolFeedback.send(
                 player,
                 new ChatComponentTranslation(
                     "configurationtool.configmode." + action.name()
-                        .toLowerCase(Locale.ROOT)
-                        + ".mode_"
-                        + drawer.getDrawerOptions()
-                            .getAdvancedValue(action)));
+                        .toLowerCase(Locale.ROOT) + ".mode_" + feedbackMsgValue));
         }
         return true;
     }
