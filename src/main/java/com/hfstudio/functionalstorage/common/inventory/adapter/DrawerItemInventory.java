@@ -305,6 +305,11 @@ public class DrawerItemInventory implements ISidedInventory, IExtendedStackLimit
     private void commitInputEdit(int index) {
         ItemStack before = inputBaseline[index];
         ItemStack after = inputExposed[index];
+        // Eligibility checks may run after a caller reads this stack but before
+        // it edits it. Keep that unmodified reference live until the edit arrives.
+        if (sameStack(before, after)) {
+            return;
+        }
         int amount = sameType(before, after) ? count(after) - count(before) : count(after);
         if (amount > 0 && after != null) {
             insertExactly(index, after, amount);
@@ -316,7 +321,8 @@ public class DrawerItemInventory implements ISidedInventory, IExtendedStackLimit
         BigItemStack snapshot = handler.getSnapshot(index);
         ItemStack template = snapshot.getTemplate();
         ItemStack stack = null;
-        if (template != null) {
+        // A voiding input must keep advertising room even when storage is full.
+        if (template != null && !handler.voidsOverflow(index)) {
             long capacity = Math.max(0L, handler.getCapacity(index));
             long remaining = Math.max(0L, capacity - snapshot.getAmount());
             int unit = (int) Math.min(capacity, Math.max(1, template.getMaxStackSize()));
