@@ -22,6 +22,7 @@ import com.hfstudio.functionalstorage.client.gui.GuiController;
 import com.hfstudio.functionalstorage.client.gui.GuiDrawer;
 import com.hfstudio.functionalstorage.client.gui.GuiStorage;
 import com.hfstudio.functionalstorage.client.gui.StorageContentEntry;
+import com.hfstudio.functionalstorage.common.block.base.DrawerBlock;
 import com.hfstudio.functionalstorage.common.container.ContainerAdaptiveCrafting;
 import com.hfstudio.functionalstorage.common.container.ContainerDrawer;
 import com.hfstudio.functionalstorage.common.integration.bogosorter.BogoSorterIntegration;
@@ -190,7 +191,7 @@ public class StorageOverlayHandler implements IOverlayHandler {
     private static boolean contains(List<StorageContentEntry> owned, PositionedStack ingredient) {
         for (StorageContentEntry entry : owned) {
             ItemStack item = entry.item();
-            if (item != null && ingredient.contains(item)) {
+            if (item != null && !DrawerBlock.hasContentsOrUpgrades(item) && ingredient.contains(item)) {
                 return true;
             }
         }

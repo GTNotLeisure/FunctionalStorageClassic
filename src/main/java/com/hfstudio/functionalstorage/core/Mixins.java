@@ -31,7 +31,11 @@ public enum Mixins implements IMixins {
     GREGTECH_TEXTURE_ACCESS(new MixinBuilder()
         .addClientMixins("gregtech.AccessorGTMultiTextureRender", "gregtech.AccessorGTSidedTextureRender")
         .addRequiredMod(Mods.GregTech)
-        .setPhase(Phase.LATE));
+        .setPhase(Phase.LATE)),
+    NEI_DRAWER_OVERLAY_GUARD(
+        new MixinBuilder().addClientMixins("nei.MixinDefaultOverlayHandler", "nei.MixinNEIClientUtils")
+            .addRequiredMod(Mods.NotEnoughItems)
+            .setPhase(Phase.LATE));
 
     private final MixinBuilder builder;
 

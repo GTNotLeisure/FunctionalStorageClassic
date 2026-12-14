@@ -156,7 +156,7 @@ public class FunctionalStorageRecipes {
             FSItemList.DiamondUpgrade.get(),
             'N',
             oreOr(ORE_NETHERITE_INGOT, Items.nether_star));
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.CompactingDrawer.get(),
             "SSS",
             "PDP",
@@ -169,7 +169,7 @@ public class FunctionalStorageRecipes {
             Blocks.piston,
             'S',
             Blocks.stone);
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.SimpleCompactingDrawer.get(),
             "SSS",
             "SDP",
@@ -182,7 +182,7 @@ public class FunctionalStorageRecipes {
             Blocks.piston,
             'S',
             Blocks.stone);
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.CompactingFramedDrawer.get(),
             "SSS",
             "PDP",
@@ -195,7 +195,7 @@ public class FunctionalStorageRecipes {
             Blocks.piston,
             'S',
             ironNugget);
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.FramedSimpleCompactingDrawer.get(),
             "SSS",
             "SDP",
@@ -208,7 +208,7 @@ public class FunctionalStorageRecipes {
             Blocks.piston,
             'S',
             ironNugget);
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.EnderDrawer.get(),
             "PLP",
             "LCL",
@@ -219,7 +219,7 @@ public class FunctionalStorageRecipes {
             DRAWER_ORE,
             'P',
             "plankWood");
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.ArmoryCabinet.get(),
             "ICI",
             "CDC",
@@ -257,7 +257,7 @@ public class FunctionalStorageRecipes {
                 FSItemList.AdaptiveConfigurationTool.get(),
                 FSItemList.ConfigurationTool.get(),
                 Items.diamond));
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.AdaptiveMatrix.get(),
             "DGI",
             "GBG",
@@ -371,7 +371,7 @@ public class FunctionalStorageRecipes {
     }
 
     private static void registerControllerRecipe(ItemStack controller, Object center, Object frame) {
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             controller,
             "IBI",
             "CDC",
@@ -739,7 +739,7 @@ public class FunctionalStorageRecipes {
     }
 
     private static void registerToolRecipes() {
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.ConfigurationTool.get(),
             "PPG",
             "PDG",
@@ -752,7 +752,7 @@ public class FunctionalStorageRecipes {
             "ingotGold",
             'P',
             Items.paper);
-        registerOreRecipe(
+        registerProtectedDrawerRecipe(
             FSItemList.LinkingTool.get(),
             "PPG",
             "PDG",
@@ -784,6 +784,10 @@ public class FunctionalStorageRecipes {
                 new ItemStack(frame, slots),
                 true,
                 drawerRecipe(slots, source, oreOr(ORE_IRON_NUGGET, Items.iron_ingot))));
+    }
+
+    private static void registerProtectedDrawerRecipe(ItemStack output, Object... recipe) {
+        GameRegistry.addRecipe(new DrawerCraftingRecipe(output, false, recipe));
     }
 
     private static void registerOreRecipe(ItemStack output, Object... recipe) {

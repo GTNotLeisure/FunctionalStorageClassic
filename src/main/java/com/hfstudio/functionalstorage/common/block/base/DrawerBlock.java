@@ -16,6 +16,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -449,6 +450,10 @@ public abstract class DrawerBlock extends BlockContainer implements IBlockModelP
         return getMetadata(attachment, facing);
     }
 
+    public static boolean isDrawer(@Nullable ItemStack stack) {
+        return stack != null && stack.getItem() instanceof ItemBlock item && item.field_150939_a instanceof DrawerBlock;
+    }
+
     public static boolean hasStoredContents(@Nullable ItemStack stack) {
         return stack != null && stack.hasTagCompound()
             && stack.getTagCompound()
@@ -456,6 +461,21 @@ public abstract class DrawerBlock extends BlockContainer implements IBlockModelP
     }
 
     private static final String[] CONTENT_KEYS = { "Items", "Tanks", "Aspects", "Compacting", "Crafting" };
+
+    public static boolean hasUpgrades(@Nullable ItemStack stack) {
+        NBTTagCompound tile = getTileData(stack);
+        if (tile == null) {
+            return false;
+        }
+        return tile.getTagList("StorageUpgrades", 10)
+            .tagCount() > 0
+            || tile.getTagList("UtilityUpgrades", 10)
+                .tagCount() > 0;
+    }
+
+    public static boolean hasContentsOrUpgrades(@Nullable ItemStack stack) {
+        return isDrawer(stack) && (hasStoredResource(stack) || hasUpgrades(stack));
+    }
 
     @Nullable
     public static ItemStack cleanseContents(@Nullable ItemStack stack) {

@@ -1,7 +1,6 @@
 package com.hfstudio.functionalstorage.common.recipe;
 
 import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
@@ -24,7 +23,7 @@ public class DrawerCraftingRecipe extends ShapedOreRecipe {
         if (!super.matches(inventory, world)) return false;
         for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
             ItemStack stack = inventory.getStackInSlot(slot);
-            if (isDrawer(stack) && stack.hasTagCompound()
+            if (DrawerBlock.isDrawer(stack) && stack.hasTagCompound()
                 && !stack.getTagCompound()
                     .hasNoTags()
                 && !preserveDrawer) return false;
@@ -37,7 +36,7 @@ public class DrawerCraftingRecipe extends ShapedOreRecipe {
         ItemStack result = super.getCraftingResult(inventory);
         if (preserveDrawer) for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
             ItemStack source = inventory.getStackInSlot(slot);
-            if (isDrawer(source) && source.hasTagCompound()) {
+            if (DrawerBlock.isDrawer(source) && source.hasTagCompound()) {
                 result.setTagCompound(
                     (NBTTagCompound) source.getTagCompound()
                         .copy());
@@ -45,9 +44,5 @@ public class DrawerCraftingRecipe extends ShapedOreRecipe {
             }
         }
         return result;
-    }
-
-    private boolean isDrawer(ItemStack stack) {
-        return stack != null && stack.getItem() instanceof ItemBlock item && item.field_150939_a instanceof DrawerBlock;
     }
 }
