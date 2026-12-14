@@ -604,7 +604,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             if (raised) {
                 // Seat the full model in the face instead of floating it ahead of the label.
                 GL11.glTranslatef(x, y, 0.002F - scale / 3f);
-                GL11.glScalef(scale / 1.4f, -scale / 1.4f, -scale / 1.4f);
+                GL11.glScalef(-scale / 1.4f, -scale / 1.4f, -scale / 1.4f);
+                GL11.glFrontFace(GL11.GL_CCW);
                 RenderHelper.enableStandardItemLighting();
                 minecraft.entityRenderer.itemRenderer
                     .renderItem(minecraft.thePlayer, stack, 0, IItemRenderer.ItemRenderType.EQUIPPED);
@@ -644,7 +645,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glColor4f(1F, 1F, 1F, 1F);
         GL11.glTranslatef(x, y, 0.002F - scale / 3F);
-        GL11.glScalef(scale / 1.4F, -scale / 1.4F, -scale / 1.4F);
+        GL11.glScalef(-scale / 1.4F, -scale / 1.4F, -scale / 1.4F);
+        GL11.glFrontFace(GL11.GL_CCW);
         try {
             if (!cachedLightingEnabled) {
                 RenderHelper.enableStandardItemLighting();
@@ -652,7 +654,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             }
             renderCachedBlock(stack, minecraft, block);
         } finally {
-            GL11.glScalef(inverseScale, -inverseScale, -inverseScale);
+            GL11.glScalef(-inverseScale, -inverseScale, -inverseScale);
             GL11.glTranslatef(-x, -y, -(0.002F - scale / 3F));
         }
     }
