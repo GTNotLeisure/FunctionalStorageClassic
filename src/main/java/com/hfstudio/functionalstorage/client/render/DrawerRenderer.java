@@ -50,6 +50,8 @@ import com.hfstudio.functionalstorage.api.storage.BigItemStack;
 import com.hfstudio.functionalstorage.api.storage.IBigAspectHandler;
 import com.hfstudio.functionalstorage.api.storage.IBigFluidHandler;
 import com.hfstudio.functionalstorage.api.storage.IBigItemHandler;
+import com.hfstudio.functionalstorage.api.storage.IStorageHandler;
+import com.hfstudio.functionalstorage.api.storage.ItemStorageKey;
 import com.hfstudio.functionalstorage.client.gui.DrawerTooltipData;
 import com.hfstudio.functionalstorage.client.gui.StorageAmountFormatter;
 import com.hfstudio.functionalstorage.client.integration.AngelicaFontBatch;
@@ -127,11 +129,10 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
     private final Map<BlockModelKey, Integer> blockModelLists = new LinkedHashMap<>(32, 0.75F, true);
     private final Map<BlockModelKey, Boolean> cacheableBlocks = new LinkedHashMap<>(32, 0.75F, true);
     private final BlockModelKey blockLookupKey = new BlockModelKey();
-    private BigItemStack[] itemSnapshots = new BigItemStack[DrawerFaceLayout.X_4.getSlotCount()];
+    private final ItemSlots itemSlots = new ItemSlots();
     private final SimpleIconBatch simpleIcons = new SimpleIconBatch();
     private TextLabel[] textLabels = new TextLabel[DrawerFaceLayout.X_4.getSlotCount()];
     private int textLabelCount;
-    private boolean cachedLightingEnabled;
     private boolean blockTextureBound;
     private final RenderItem renderer = new RenderItem() {
 
@@ -228,6 +229,10 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             try {
                 textureManager.bindTexture(TextureMap.locationBlocksTexture);
                 GL11.glEnable(GL11.GL_ALPHA_TEST);
+                // The GUI depth reflection cancels the drawer reflection, including for translucent models.
+                GL11.glEnable(GL11.GL_CULL_FACE);
+                GL11.glCullFace(GL11.GL_BACK);
+                GL11.glFrontFace(GL11.GL_CCW);
                 if (block.getRenderBlockPass() != 0) {
                     GL11.glAlphaFunc(GL11.GL_GREATER, 0.1F);
                     GL11.glEnable(GL11.GL_BLEND);
@@ -235,10 +240,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 } else {
                     GL11.glAlphaFunc(GL11.GL_GREATER, 0.5F);
                     GL11.glDisable(GL11.GL_BLEND);
-                    // Flattened opaque models must not let their rear faces compete at the silhouette.
-                    GL11.glEnable(GL11.GL_CULL_FACE);
-                    GL11.glCullFace(GL11.GL_BACK);
-                    GL11.glFrontFace(GL11.GL_CCW);
                 }
                 GL11.glTranslatef(x - 2F, y + 3F, zLevel - 3F);
                 GL11.glScalef(10F, 10F, 10F);
@@ -270,22 +271,36 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         if (!isWithinRenderRange(tile)) {
             return;
         }
-        if (drawer instanceof AdaptiveDisplayProvider adaptive && !adaptive.isAdaptiveDisplayPowered()) {
+        AdaptiveDisplayProvider provider = drawer instanceof AdaptiveDisplayProvider adaptive ? adaptive : null;
+        if (provider != null && !provider.isAdaptiveDisplayPowered()) {
             return;
         }
 
         DrawerOptions options = drawer.getDrawerOptions();
-        // Locking is drawer state rather than a display option, so a locked drawer
-        // still shows its badge when the contents are hidden. Only a drawer with
-        // nothing at all to draw, and which is not locked, is skipped.
-        boolean contents = options.isShowItemRender() || options.isShowItemCount()
-            || options.isShowUpgrades()
+        boolean showSlots = options.isShowItemRender() || options.isShowItemCount()
             || options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0;
-        if (!contents && !drawer.isLocked()) {
+        if (!showSlots && !options.isShowUpgrades() && !drawer.isLocked()) {
             return;
         }
+        DrawerFaceLayout layout = provider == null ? block.getFaceLayout() : provider.getAdaptiveDisplayLayout();
+        List<AdaptiveDisplayEntry> entries = showSlots && provider != null ? provider.getAdaptiveDisplayEntries()
+            : null;
+        IStorageHandler<?, ?> storage = showSlots ? drawer.getActiveStorage() : null;
+        boolean hasContent = storage != null;
+        boolean needsLighting = false;
+        if (storage instanceof IBigItemHandler items) {
+            itemSlots.prepare(items, entries, layout);
+            hasContent = itemSlots.slotLimit > 0;
+            needsLighting = itemSlots.hasBlocks && options.isShowItemRender()
+                && FunctionalStorageConfig.CLIENT.threeDimensionalBlockDisplay;
+        }
+        if (!hasContent && !hasDecorations(drawer, options)) {
+            return;
+        }
+        if (layout.getSlotCount() > textLabels.length) {
+            textLabels = Arrays.copyOf(textLabels, layout.getSlotCount());
+        }
         int metadata = tile.getBlockMetadata();
-        cachedLightingEnabled = false;
         blockTextureBound = false;
         float previousLightX = OpenGlHelper.lastBrightnessX;
         float previousLightY = OpenGlHelper.lastBrightnessY;
@@ -301,30 +316,19 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         GL11.glPushMatrix();
         try {
             GL11.glTranslated(x, y, z);
+            if (needsLighting) {
+                RenderHelper.enableStandardItemLighting();
+            }
             applyFaceTransform(DrawerBlock.getAttachment(metadata), DrawerBlock.getHorizontalFacing(metadata));
             simpleIcons.clear();
             textLabelCount = 0;
 
-            AdaptiveDisplayProvider provider = drawer instanceof AdaptiveDisplayProvider adaptive ? adaptive : null;
-            DrawerFaceLayout layout = provider == null ? block.getFaceLayout() : provider.getAdaptiveDisplayLayout();
-            if (layout.getSlotCount() > itemSnapshots.length) {
-                itemSnapshots = Arrays.copyOf(itemSnapshots, layout.getSlotCount());
-                textLabels = Arrays.copyOf(textLabels, layout.getSlotCount());
-            }
-            if (options.isShowItemRender() || options.isShowItemCount()
-                || options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0) {
-                IBigItemHandler itemHandler = drawer.getItemHandler();
-                IBigFluidHandler fluidHandler = drawer.getFluidHandler();
-                IBigAspectHandler aspectHandler = drawer.getAspectHandler();
-                List<AdaptiveDisplayEntry> adaptiveEntries = provider == null ? null
-                    : provider.getAdaptiveDisplayEntries();
-                if (itemHandler != null) {
-                    renderItemSlots(itemHandler, adaptiveEntries, layout, options);
-                } else if (fluidHandler != null) {
-                    renderFluidSlots(drawer, fluidHandler, adaptiveEntries, layout, options);
-                } else if (aspectHandler != null) {
-                    renderAspectSlots(aspectHandler, adaptiveEntries, layout, options);
-                }
+            if (storage instanceof IBigItemHandler items) {
+                renderItemSlots(items, entries, layout, options);
+            } else if (storage instanceof IBigFluidHandler fluids) {
+                renderFluidSlots(drawer, fluids, entries, layout, options);
+            } else if (storage instanceof IBigAspectHandler aspects) {
+                renderAspectSlots(aspects, entries, layout, options);
             }
             if (options.isShowUpgrades()) {
                 renderUpgrades(drawer);
@@ -356,33 +360,46 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         clearBlockModelLists();
     }
 
+    private static class ItemSlots {
+
+        private BigItemStack[] snapshots = new BigItemStack[DrawerFaceLayout.X_4.getSlotCount()];
+        private int slotLimit;
+        private boolean hasBlocks;
+
+        private void prepare(IBigItemHandler handler, List<AdaptiveDisplayEntry> entries, DrawerFaceLayout layout) {
+            int count = Math.min(layout.getSlotCount(), entries == null ? handler.getStorageCount() : entries.size());
+            if (count > snapshots.length) snapshots = new BigItemStack[count];
+            slotLimit = 0;
+            hasBlocks = false;
+            for (int slot = 0; slot < count; slot++) {
+                BigItemStack snapshot = entries == null ? handler.getSnapshot(slot)
+                    : entries.get(slot)
+                        .content() instanceof BigItemStack item ? item : BigItemStack.empty();
+                snapshots[slot] = snapshot;
+                ItemStorageKey key = snapshot.getKey();
+                if (key == null) continue;
+                slotLimit = slot + 1;
+                hasBlocks |= key.getItem() instanceof ItemBlock;
+            }
+        }
+    }
+
     private void renderItemSlots(@Nonnull IBigItemHandler handler, List<AdaptiveDisplayEntry> entries,
         @Nonnull DrawerFaceLayout layout, @Nonnull DrawerOptions options) {
-        int slotCount = Math.min(layout.getSlotCount(), entries == null ? handler.getStorageCount() : entries.size());
-        boolean showCount = options.isShowItemCount();
-        boolean showIndicator = options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0;
-        boolean renderLabels = showCount || showIndicator;
         float scale = iconScale(layout);
-        for (int slot = 0; slot < slotCount; slot++) {
-            BigItemStack snapshot = entries == null ? handler.getSnapshot(slot)
-                : entries.get(slot)
-                    .content() instanceof BigItemStack item ? item : BigItemStack.empty();
-            if (renderLabels) {
-                itemSnapshots[slot] = snapshot;
-            }
-            if (!snapshot.hasTemplate()) {
-                continue;
-            }
-            if (options.isShowItemRender()) {
+        if (options.isShowItemRender()) {
+            for (int slot = 0; slot < itemSlots.slotLimit; slot++) {
+                BigItemStack snapshot = itemSlots.snapshots[slot];
+                if (!snapshot.hasTemplate()) continue;
                 renderStack(snapshot.getTemplate(), layout.getSlotX(slot), layout.getSlotY(slot), scale);
             }
         }
-        simpleIcons.flush();
-        if (!renderLabels) {
-            return;
-        }
-        for (int slot = 0; slot < slotCount; slot++) {
-            BigItemStack snapshot = itemSnapshots[slot];
+        boolean showCount = options.isShowItemCount();
+        boolean showIndicator = options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0;
+        if (!showIndicator && !showCount) return;
+        if (showIndicator) simpleIcons.flush();
+        for (int slot = 0; slot < itemSlots.slotLimit; slot++) {
+            BigItemStack snapshot = itemSlots.snapshots[slot];
             if (!snapshot.hasTemplate()) {
                 continue;
             }
@@ -539,6 +556,18 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
     }
 
+    private boolean hasDecorations(ControllableDrawerTile drawer, DrawerOptions options) {
+        if (drawer.isLocked() || drawer instanceof EnderDrawerTile ender && ender.getFrequency() != null) return true;
+        if (!options.isShowUpgrades()) return false;
+        for (int slot = 0; slot < drawer.getStorageUpgradeSlots(); slot++) {
+            if (drawer.getStorageUpgrade(slot) != null) return true;
+        }
+        for (int slot = 0; slot < drawer.getUtilityUpgradeSlots(); slot++) {
+            if (drawer.getUtilityUpgrade(slot) != null) return true;
+        }
+        return drawer instanceof EnderDrawerTile && drawer.voidsOverflow();
+    }
+
     private void renderUpgrades(ControllableDrawerTile drawer) {
         int count = drawer.getStorageUpgradeSlots() + drawer.getUtilityUpgradeSlots();
         for (int slot = 0; slot < count; slot++) {
@@ -572,24 +601,20 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         if (stack == null || stack.getItem() == null) {
             return;
         }
-        boolean previousRenderWithColor = renderer.renderWithColor;
-        if (white) renderer.renderWithColor = false;
         Minecraft minecraft = Minecraft.getMinecraft();
-        Block block = null;
-        IItemRenderer customRenderer = null;
         boolean raised = false;
         if (threeDimensional && stack.getItem() instanceof ItemBlock) {
-            block = Block.getBlockFromItem(stack.getItem());
-            customRenderer = MinecraftForgeClient.getItemRenderer(stack, IItemRenderer.ItemRenderType.EQUIPPED);
-            raised = RenderBlocks.renderItemIn3d(block.getRenderType()) || customRenderer != null;
+            Block block = Block.getBlockFromItem(stack.getItem());
+            int renderType = block.getRenderType();
+            boolean custom = MinecraftForgeClient.getItemRenderer(stack, IItemRenderer.ItemRenderType.EQUIPPED) != null;
+            raised = custom || RenderBlocks.renderItemIn3d(renderType);
+            if (raised && !custom && renderType == 0 && canCacheCube(stack, block)) {
+                renderCachedCube(stack, minecraft, block, x, y, scale);
+                return;
+            }
         }
-        boolean cachedCube = raised && !TessellatorManager.isCurrentlyCapturing()
-            && !TessellatorManager.shouldInterceptDraw(Tessellator.instance)
-            && isCacheableBlock(stack, block, customRenderer);
-        if (cachedCube) {
-            renderCachedCube(stack, minecraft, block, x, y, scale);
-            return;
-        }
+        boolean previousRenderWithColor = renderer.renderWithColor;
+        if (white) renderer.renderWithColor = false;
         int previousMatrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         GL11.glMatrixMode(GL11.GL_PROJECTION);
@@ -608,7 +633,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 // Seat the full model in the face instead of floating it ahead of the label.
                 GL11.glTranslatef(x, y, 0.002F - scale / 3f);
                 GL11.glScalef(scale / 1.4f, -scale / 1.4f, -scale / 1.4f);
-                RenderHelper.enableStandardItemLighting();
+                setRaisedBlockWinding();
                 minecraft.entityRenderer.itemRenderer
                     .renderItem(minecraft.thePlayer, stack, 0, IItemRenderer.ItemRenderType.EQUIPPED);
             } else {
@@ -636,6 +661,12 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
     }
 
+    private void setRaisedBlockWinding() {
+        // The drawer reflects three axes and the raised model reflects two, reversing the winding.
+        GL11.glFrontFace(GL11.GL_CW);
+        GL11.glCullFace(GL11.GL_BACK);
+    }
+
     private void renderCachedCube(ItemStack stack, Minecraft minecraft, Block block, float x, float y, float scale) {
         float inverseScale = 1F / (scale / 1.4F);
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
@@ -649,10 +680,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         GL11.glTranslatef(x, y, 0.002F - scale / 3F);
         GL11.glScalef(scale / 1.4F, -scale / 1.4F, -scale / 1.4F);
         try {
-            if (!cachedLightingEnabled) {
-                RenderHelper.enableStandardItemLighting();
-                cachedLightingEnabled = true;
-            }
             renderCachedBlock(stack, minecraft, block);
         } finally {
             GL11.glScalef(inverseScale, -inverseScale, -inverseScale);
@@ -679,23 +706,27 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             textureManager.bindTexture(TextureMap.locationBlocksTexture);
             blockTextureBound = true;
         }
-        boolean translucent = block.getRenderBlockPass() != 0;
-        if (translucent) {
+        if (block.getRenderBlockPass() == 0) {
+            GL11.glCallList(list);
+            return;
+        }
+        GL11.glPushAttrib(GL11.GL_POLYGON_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+        try {
+            setRaisedBlockWinding();
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glEnable(GL11.GL_CULL_FACE);
             OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
             GL11.glDepthMask(false);
-        }
-        GL11.glCallList(list);
-        if (translucent) {
-            GL11.glDepthMask(true);
-            GL11.glDisable(GL11.GL_BLEND);
-            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glCallList(list);
+        } finally {
+            GL11.glPopAttrib();
         }
     }
 
-    private boolean isCacheableBlock(ItemStack stack, Block block, IItemRenderer customRenderer) {
-        if (stack.hasTagCompound() || block == null || customRenderer != null || stack.getItemSpriteNumber() != 0) {
+    private boolean canCacheCube(ItemStack stack, Block block) {
+        if (stack.hasTagCompound() || stack.getItemSpriteNumber() != 0
+            || TessellatorManager.isCurrentlyCapturing()
+            || TessellatorManager.shouldInterceptDraw(Tessellator.instance)) {
             return false;
         }
         int damage = stack.getItemDamage();
@@ -704,25 +735,22 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         if (cached != null) {
             return cached;
         }
-        if (block.getRenderType() != 0 || !RenderBlocks.renderItemIn3d(block.getRenderType())) {
-            cacheableBlocks.put(new BlockModelKey(block, damage), false);
-            return false;
-        }
+        boolean cacheable = true;
         for (int side = 0; side < 6; side++) {
-            IIcon icon = inventoryBlocks.getBlockIconFromSideAndMetadata(block, side, stack.getItemDamage());
+            IIcon icon = inventoryBlocks.getBlockIconFromSideAndMetadata(block, side, damage);
             if (!(icon instanceof TextureAtlasSprite sprite) || sprite.getFrameCount() > 1) {
-                cacheableBlocks.put(new BlockModelKey(block, damage), false);
-                return false;
+                cacheable = false;
+                break;
             }
         }
-        cacheableBlocks.put(new BlockModelKey(block, damage), true);
+        cacheableBlocks.put(new BlockModelKey(block, damage), cacheable);
         if (cacheableBlocks.size() > MAX_CACHED_BLOCK_MODELS) {
             cacheableBlocks.remove(
                 cacheableBlocks.keySet()
                     .iterator()
                     .next());
         }
-        return true;
+        return cacheable;
     }
 
     private int compileBlockModel(Block block, int damage) {
@@ -730,11 +758,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         boolean compiled = false;
         GL11.glNewList(list, GL11.GL_COMPILE);
         try {
-            if (block.getRenderType() == 0) {
-                compileCube(block, damage);
-            } else {
-                inventoryBlocks.renderBlockAsItem(block, damage, 1F);
-            }
+            compileCube(block, damage);
             compiled = true;
         } finally {
             GL11.glEndList();
@@ -892,6 +916,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 GL11.glDepthFunc(GL11.GL_LEQUAL);
                 GL11.glDepthMask(true);
                 GL11.glColor4f(1F, 1F, 1F, 1F);
+                boolean hasGlint = false;
                 for (int index = 0; index < size; index++) {
                     if (entries[index].texture == null) {
                         continue;
@@ -906,15 +931,12 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                             continue;
                         }
                         addIcon(tessellator, entry);
+                        hasGlint |= entry.glint;
+                        entry.texture = null;
                     }
                     tessellator.draw();
-                    for (int next = index + 1; next < size; next++) {
-                        if (texture.equals(entries[next].texture)) {
-                            entries[next].texture = null;
-                        }
-                    }
                 }
-                renderGlint(textureManager);
+                if (hasGlint) renderGlint(textureManager);
             } finally {
                 GL11.glPopAttrib();
                 blockTextureBound = false;
@@ -923,13 +945,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
 
         private void renderGlint(TextureManager textureManager) {
-            boolean hasGlint = false;
-            for (int index = 0; index < size; index++) {
-                hasGlint |= entries[index].glint;
-            }
-            if (!hasGlint) {
-                return;
-            }
             GL11.glDepthFunc(GL11.GL_EQUAL);
             GL11.glDepthMask(false);
             GL11.glEnable(GL11.GL_BLEND);
