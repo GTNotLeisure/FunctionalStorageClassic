@@ -10,10 +10,10 @@ import java.util.WeakHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import net.irisshaders.iris.api.v0.IrisApi;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.RenderHelper;
@@ -111,8 +111,9 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
     private static final float TEXT_SCALE = 0.01F;
     private static final float LOCK_HALF = 0.5F / 16F;
     private static final float LOCK_CENTER_Y = LOCK_HALF;
+    private static final float LOCK_PAIR_OFFSET = LOCK_HALF * 1.5F;
     private static final float Z_LOCK = 0.006F;
-    private static final int MAX_CACHED_BLOCK_MODELS = 256;
+    private static final int MAX_CACHED_BLOCK_TYPES = 2048;
     private static final ResourceLocation LOCK_TEXTURE = new ResourceLocation(
         FunctionalStorage.MOD_ID,
         "textures/blocks/lock.png");
@@ -126,14 +127,13 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
     private final FloatBuffer modelView = BufferUtils.createFloatBuffer(16);
     private final RenderBlocks inventoryBlocks = new RenderBlocks();
     private final Map<ControllableDrawerTile, FluidRenderState> fluidRenderStates = new WeakHashMap<>();
-    private final Map<BlockModelKey, Integer> blockModelLists = new LinkedHashMap<>(32, 0.75F, true);
-    private final Map<BlockModelKey, Boolean> cacheableBlocks = new LinkedHashMap<>(32, 0.75F, true);
+    private final CubeBatch cubes = new CubeBatch();
+    private final Map<BlockModelKey, Boolean> batchableBlocks = new LinkedHashMap<>(32, 0.75F, true);
     private final BlockModelKey blockLookupKey = new BlockModelKey();
     private final ItemSlots itemSlots = new ItemSlots();
     private final SimpleIconBatch simpleIcons = new SimpleIconBatch();
     private TextLabel[] textLabels = new TextLabel[DrawerFaceLayout.X_4.getSlotCount()];
     private int textLabelCount;
-    private boolean blockTextureBound;
     private final RenderItem renderer = new RenderItem() {
 
         private final RenderBlocks guiBlocks = new RenderBlocks();
@@ -301,7 +301,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             textLabels = Arrays.copyOf(textLabels, layout.getSlotCount());
         }
         int metadata = tile.getBlockMetadata();
-        blockTextureBound = false;
         float previousLightX = OpenGlHelper.lastBrightnessX;
         float previousLightY = OpenGlHelper.lastBrightnessY;
         GL11.glPushAttrib(
@@ -320,6 +319,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 RenderHelper.enableStandardItemLighting();
             }
             applyFaceTransform(DrawerBlock.getAttachment(metadata), DrawerBlock.getHorizontalFacing(metadata));
+            cubes.clear();
             simpleIcons.clear();
             textLabelCount = 0;
 
@@ -357,7 +357,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
 
     @Override
     public void onResourceManagerReload(IResourceManager resourceManager) {
-        clearBlockModelLists();
+        batchableBlocks.clear();
     }
 
     private static class ItemSlots {
@@ -393,6 +393,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 if (!snapshot.hasTemplate()) continue;
                 renderStack(snapshot.getTemplate(), layout.getSlotX(slot), layout.getSlotY(slot), scale);
             }
+            cubes.flush();
         }
         boolean showCount = options.isShowItemCount();
         boolean showIndicator = options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0;
@@ -549,11 +550,25 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         GL11.glScalef(-1F, -1F, -1F);
     }
 
-    private void renderStack(ItemStack stack, float centerX, float centerY, float scale) {
-        if (!simpleIcons.tryAdd(stack, centerX, centerY, scale, false)) {
-            simpleIcons.flush();
-            renderItem(stack, centerX, centerY, scale, FunctionalStorageConfig.CLIENT.threeDimensionalBlockDisplay);
+    private void renderStack(ItemStack stack, float x, float y, float scale) {
+        if (simpleIcons.tryAdd(stack, x, y, scale, false)) {
+            cubes.flush();
+            return;
         }
+        simpleIcons.flush();
+        boolean raised = false;
+        if (FunctionalStorageConfig.CLIENT.threeDimensionalBlockDisplay && stack.getItem() instanceof ItemBlock) {
+            Block block = Block.getBlockFromItem(stack.getItem());
+            int renderType = block.getRenderType();
+            boolean custom = MinecraftForgeClient.getItemRenderer(stack, IItemRenderer.ItemRenderType.EQUIPPED) != null;
+            raised = custom || RenderBlocks.renderItemIn3d(renderType);
+            if (raised && !custom && renderType == 0 && canBatchCube(stack, block)) {
+                cubes.add(block, stack.getItemDamage(), x, y, scale);
+                return;
+            }
+        }
+        cubes.flush();
+        renderItem(stack, x, y, scale, raised, false);
     }
 
     private boolean hasDecorations(ControllableDrawerTile drawer, DrawerOptions options) {
@@ -593,26 +608,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
     }
 
-    private void renderItem(ItemStack stack, float x, float y, float scale, boolean threeDimensional) {
-        renderItem(stack, x, y, scale, threeDimensional, false);
-    }
-
-    private void renderItem(ItemStack stack, float x, float y, float scale, boolean threeDimensional, boolean white) {
-        if (stack == null || stack.getItem() == null) {
-            return;
-        }
+    private void renderItem(ItemStack stack, float x, float y, float scale, boolean raised, boolean white) {
         Minecraft minecraft = Minecraft.getMinecraft();
-        boolean raised = false;
-        if (threeDimensional && stack.getItem() instanceof ItemBlock) {
-            Block block = Block.getBlockFromItem(stack.getItem());
-            int renderType = block.getRenderType();
-            boolean custom = MinecraftForgeClient.getItemRenderer(stack, IItemRenderer.ItemRenderType.EQUIPPED) != null;
-            raised = custom || RenderBlocks.renderItemIn3d(renderType);
-            if (raised && !custom && renderType == 0 && canCacheCube(stack, block)) {
-                renderCachedCube(stack, minecraft, block, x, y, scale);
-                return;
-            }
-        }
         boolean previousRenderWithColor = renderer.renderWithColor;
         if (white) renderer.renderWithColor = false;
         int previousMatrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
@@ -657,7 +654,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             GL11.glMatrixMode(GL11.GL_MODELVIEW);
             GL11.glPopAttrib();
             GL11.glMatrixMode(previousMatrixMode);
-            blockTextureBound = false;
         }
     }
 
@@ -667,63 +663,91 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         GL11.glCullFace(GL11.GL_BACK);
     }
 
-    private void renderCachedCube(ItemStack stack, Minecraft minecraft, Block block, float x, float y, float scale) {
-        float inverseScale = 1F / (scale / 1.4F);
-        GL11.glMatrixMode(GL11.GL_MODELVIEW);
-        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
-        GL11.glEnable(GL11.GL_DEPTH_TEST);
-        GL11.glDepthFunc(GL11.GL_LEQUAL);
-        GL11.glDepthMask(true);
-        GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
-        GL11.glDisable(GL11.GL_CULL_FACE);
-        GL11.glColor4f(1F, 1F, 1F, 1F);
-        GL11.glTranslatef(x, y, 0.002F - scale / 3F);
-        GL11.glScalef(scale / 1.4F, -scale / 1.4F, -scale / 1.4F);
-        try {
-            renderCachedBlock(stack, minecraft, block);
-        } finally {
-            GL11.glScalef(inverseScale, -inverseScale, -inverseScale);
-            GL11.glTranslatef(-x, -y, -(0.002F - scale / 3F));
-        }
-    }
+    private class CubeBatch {
 
-    private void renderCachedBlock(ItemStack stack, Minecraft minecraft, Block block) {
-        int damage = stack.getItemDamage();
-        blockLookupKey.set(block, damage);
-        Integer list = blockModelLists.get(blockLookupKey);
-        if (list == null) {
-            if (blockModelLists.size() >= MAX_CACHED_BLOCK_MODELS) {
-                BlockModelKey oldest = blockModelLists.keySet()
-                    .iterator()
-                    .next();
-                GLAllocation.deleteDisplayLists(blockModelLists.remove(oldest));
+        private Cube[] entries = new Cube[DrawerFaceLayout.X_4.getSlotCount()];
+        private int size;
+        private boolean translucent;
+        private float scale;
+
+        private void clear() {
+            size = 0;
+        }
+
+        private void add(Block block, int damage, float x, float y, float iconScale) {
+            boolean blend = block.getRenderBlockPass() != 0;
+            if (size > 0 && (blend != translucent || scale != iconScale)) flush();
+            translucent = blend;
+            scale = iconScale;
+            if (size == entries.length) entries = Arrays.copyOf(entries, size * 2);
+            Cube entry = entries[size];
+            if (entry == null) entry = entries[size] = new Cube();
+            entry.block = block;
+            entry.damage = damage;
+            entry.x = x;
+            entry.y = y;
+            size++;
+        }
+
+        private void flush() {
+            if (size == 0) return;
+            float unit = scale / 1.4F;
+            GL11.glPushMatrix();
+            if (translucent) {
+                GL11.glPushAttrib(GL11.GL_POLYGON_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
             }
-            list = compileBlockModel(block, damage);
-            blockModelLists.put(new BlockModelKey(block, damage), list);
-        }
-        TextureManager textureManager = minecraft.getTextureManager();
-        if (!blockTextureBound) {
-            textureManager.bindTexture(TextureMap.locationBlocksTexture);
-            blockTextureBound = true;
-        }
-        if (block.getRenderBlockPass() == 0) {
-            GL11.glCallList(list);
-            return;
-        }
-        GL11.glPushAttrib(GL11.GL_POLYGON_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
-        try {
-            setRaisedBlockWinding();
-            GL11.glEnable(GL11.GL_BLEND);
-            GL11.glEnable(GL11.GL_CULL_FACE);
-            OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-            GL11.glDepthMask(false);
-            GL11.glCallList(list);
-        } finally {
-            GL11.glPopAttrib();
+            try {
+                GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+                GL11.glEnable(GL11.GL_DEPTH_TEST);
+                GL11.glDepthFunc(GL11.GL_LEQUAL);
+                GL11.glDepthMask(!translucent);
+                GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+                GL11.glColor4f(1F, 1F, 1F, 1F);
+                if (translucent) {
+                    setRaisedBlockWinding();
+                    GL11.glEnable(GL11.GL_BLEND);
+                    GL11.glEnable(GL11.GL_CULL_FACE);
+                    OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+                }
+                Minecraft.getMinecraft()
+                    .getTextureManager()
+                    .bindTexture(TextureMap.locationBlocksTexture);
+                GL11.glTranslatef(0F, 0F, 0.002F - scale / 3F);
+                GL11.glScalef(unit, -unit, -unit);
+                GL11.glRotatef(90F, 0F, 1F, 0F);
+                Tessellator tessellator = Tessellator.instance;
+                tessellator.startDrawingQuads();
+                for (int index = 0; index < size; index++) {
+                    Cube cube = entries[index];
+                    // Undo the shared scale and inventory rotation for the slot center.
+                    addCube(cube.block, cube.damage, -0.5D, -0.5D - cube.y / unit, -0.5D + cube.x / unit);
+                }
+                tessellator.draw();
+            } finally {
+                if (translucent) GL11.glPopAttrib();
+                GL11.glPopMatrix();
+                clear();
+            }
         }
     }
 
-    private boolean canCacheCube(ItemStack stack, Block block) {
+    private static class Cube {
+
+        private Block block;
+        private int damage;
+        private float x;
+        private float y;
+    }
+
+    @Optional.Method(modid = "angelica")
+    private static boolean isShaderPackInUse() {
+        return IrisApi.getInstance()
+            .isShaderPackInUse();
+    }
+
+    private boolean canBatchCube(ItemStack stack, Block block) {
+        // Shader packs need the per-item material IDs assigned by renderBlockAsItem.
+        if (Mods.Angelica.isModLoaded() && isShaderPackInUse()) return false;
         if (stack.hasTagCompound() || stack.getItemSpriteNumber() != 0
             || TessellatorManager.isCurrentlyCapturing()
             || TessellatorManager.shouldInterceptDraw(Tessellator.instance)) {
@@ -731,98 +755,66 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
         int damage = stack.getItemDamage();
         blockLookupKey.set(block, damage);
-        Boolean cached = cacheableBlocks.get(blockLookupKey);
+        Boolean cached = batchableBlocks.get(blockLookupKey);
         if (cached != null) {
             return cached;
         }
-        boolean cacheable = true;
+        boolean batchable = true;
         for (int side = 0; side < 6; side++) {
             IIcon icon = inventoryBlocks.getBlockIconFromSideAndMetadata(block, side, damage);
             if (!(icon instanceof TextureAtlasSprite sprite) || sprite.getFrameCount() > 1) {
-                cacheable = false;
+                batchable = false;
                 break;
             }
         }
-        cacheableBlocks.put(new BlockModelKey(block, damage), cacheable);
-        if (cacheableBlocks.size() > MAX_CACHED_BLOCK_MODELS) {
-            cacheableBlocks.remove(
-                cacheableBlocks.keySet()
+        batchableBlocks.put(new BlockModelKey(block, damage), batchable);
+        if (batchableBlocks.size() > MAX_CACHED_BLOCK_TYPES) {
+            batchableBlocks.remove(
+                batchableBlocks.keySet()
                     .iterator()
                     .next());
         }
-        return cacheable;
+        return batchable;
     }
 
-    private int compileBlockModel(Block block, int damage) {
-        int list = GLAllocation.generateDisplayLists(1);
-        boolean compiled = false;
-        GL11.glNewList(list, GL11.GL_COMPILE);
-        try {
-            compileCube(block, damage);
-            compiled = true;
-        } finally {
-            GL11.glEndList();
-            if (!compiled) {
-                GLAllocation.deleteDisplayLists(list);
-            }
-        }
-        return list;
-    }
-
-    private void compileCube(Block block, int damage) {
+    private void addCube(Block block, int damage, double x, double y, double z) {
         if (block == Blocks.dispenser || block == Blocks.dropper || block == Blocks.furnace) {
             damage = 3;
         }
         block.setBlockBoundsForItemRender();
         inventoryBlocks.setRenderBoundsFromBlock(block);
-        GL11.glRotatef(90F, 0F, 1F, 0F);
-        GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
-        GL11.glColor4f(1F, 1F, 1F, 1F);
         Tessellator tessellator = Tessellator.instance;
-        tessellator.startDrawingQuads();
         int tint = block.getRenderColor(damage);
-        // Per-vertex normals and tint keep all six faces in a single VAO draw.
         for (int side = 0; side < 6; side++) {
             tessellator.setColorOpaque_I(block == Blocks.grass && side != 1 ? 0xFFFFFF : tint);
             IIcon icon = inventoryBlocks.getBlockIconFromSideAndMetadata(block, side, damage);
             switch (side) {
                 case 0 -> {
                     tessellator.setNormal(0F, -1F, 0F);
-                    inventoryBlocks.renderFaceYNeg(block, 0D, 0D, 0D, icon);
+                    inventoryBlocks.renderFaceYNeg(block, x, y, z, icon);
                 }
                 case 1 -> {
                     tessellator.setNormal(0F, 1F, 0F);
-                    inventoryBlocks.renderFaceYPos(block, 0D, 0D, 0D, icon);
+                    inventoryBlocks.renderFaceYPos(block, x, y, z, icon);
                 }
                 case 2 -> {
                     tessellator.setNormal(0F, 0F, -1F);
-                    inventoryBlocks.renderFaceZNeg(block, 0D, 0D, 0D, icon);
+                    inventoryBlocks.renderFaceZNeg(block, x, y, z, icon);
                 }
                 case 3 -> {
                     tessellator.setNormal(0F, 0F, 1F);
-                    inventoryBlocks.renderFaceZPos(block, 0D, 0D, 0D, icon);
+                    inventoryBlocks.renderFaceZPos(block, x, y, z, icon);
                 }
                 case 4 -> {
                     tessellator.setNormal(-1F, 0F, 0F);
-                    inventoryBlocks.renderFaceXNeg(block, 0D, 0D, 0D, icon);
+                    inventoryBlocks.renderFaceXNeg(block, x, y, z, icon);
                 }
                 case 5 -> {
                     tessellator.setNormal(1F, 0F, 0F);
-                    inventoryBlocks.renderFaceXPos(block, 0D, 0D, 0D, icon);
+                    inventoryBlocks.renderFaceXPos(block, x, y, z, icon);
                 }
             }
         }
-        tessellator.draw();
-        GL11.glTranslatef(0.5F, 0.5F, 0.5F);
-        GL11.glRotatef(-90F, 0F, 1F, 0F);
-    }
-
-    private void clearBlockModelLists() {
-        for (Integer list : blockModelLists.values()) {
-            GLAllocation.deleteDisplayLists(list);
-        }
-        blockModelLists.clear();
-        cacheableBlocks.clear();
     }
 
     private void renderGuiItem(Minecraft minecraft, ItemStack stack) {
@@ -903,7 +895,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             if (size == 0) {
                 return;
             }
-            blockTextureBound = false;
             TextureManager textureManager = Minecraft.getMinecraft()
                 .getTextureManager();
             GL11.glPushAttrib(
@@ -939,7 +930,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 if (hasGlint) renderGlint(textureManager);
             } finally {
                 GL11.glPopAttrib();
-                blockTextureBound = false;
                 size = 0;
             }
         }
@@ -1296,24 +1286,23 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
     }
 
-    private void renderLockBadges(boolean allowsAutomationIntoEmptyLockedSlots) {
-        if (!allowsAutomationIntoEmptyLockedSlots) {
-            renderStateBadge(LOCK_TEXTURE, 0.5F);
-            return;
-        }
-        renderStateBadge(LOCK_TEXTURE, 0.5F);
-        renderStateBadge(ALLOW_EMPTY_SLOT_TEXTURE, 0.5F + LOCK_HALF * 3F);
-    }
-
-    private void renderStateBadge(ResourceLocation texture, float centerX) {
+    private void renderLockBadges(boolean allowEmptySlot) {
         // Only text labels follow; the enclosing drawer render restores GL state.
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        Minecraft.getMinecraft()
-            .getTextureManager()
-            .bindTexture(texture);
         GL11.glColor4f(1F, 1F, 1F, 1F);
+        TextureManager textures = Minecraft.getMinecraft()
+            .getTextureManager();
+        textures.bindTexture(LOCK_TEXTURE);
+        renderStateBadge(allowEmptySlot ? 0.5F - LOCK_PAIR_OFFSET : 0.5F);
+        if (allowEmptySlot) {
+            textures.bindTexture(ALLOW_EMPTY_SLOT_TEXTURE);
+            renderStateBadge(0.5F + LOCK_PAIR_OFFSET);
+        }
+    }
+
+    private void renderStateBadge(float centerX) {
         Tessellator tessellator = Tessellator.instance;
         tessellator.startDrawingQuads();
         tessellator.addVertexWithUV(centerX - LOCK_HALF, LOCK_CENTER_Y + LOCK_HALF, Z_LOCK, 0D, 1D);
