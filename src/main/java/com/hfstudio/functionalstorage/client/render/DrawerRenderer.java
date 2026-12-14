@@ -128,7 +128,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
     private final SimpleIconBatch simpleIcons = new SimpleIconBatch();
     private TextLabel[] textLabels = new TextLabel[DrawerFaceLayout.X_4.getSlotCount()];
     private int textLabelCount;
-    private boolean cachedLightingEnabled;
     private boolean blockTextureBound;
     private final RenderItem renderer = new RenderItem() {
 
@@ -282,7 +281,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             return;
         }
         int metadata = tile.getBlockMetadata();
-        cachedLightingEnabled = false;
         blockTextureBound = false;
         float previousLightX = OpenGlHelper.lastBrightnessX;
         float previousLightY = OpenGlHelper.lastBrightnessY;
@@ -298,6 +296,9 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         GL11.glPushMatrix();
         try {
             GL11.glTranslated(x, y, z);
+            if (FunctionalStorageConfig.CLIENT.threeDimensionalBlockDisplay) {
+                RenderHelper.enableStandardItemLighting();
+            }
             applyFaceTransform(DrawerBlock.getAttachment(metadata), DrawerBlock.getHorizontalFacing(metadata));
             simpleIcons.clear();
             textLabelCount = 0;
@@ -604,9 +605,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             if (raised) {
                 // Seat the full model in the face instead of floating it ahead of the label.
                 GL11.glTranslatef(x, y, 0.002F - scale / 3f);
-                GL11.glScalef(-scale / 1.4f, -scale / 1.4f, -scale / 1.4f);
-                GL11.glFrontFace(GL11.GL_CCW);
-                RenderHelper.enableStandardItemLighting();
+                GL11.glScalef(scale / 1.4f, -scale / 1.4f, -scale / 1.4f);
                 minecraft.entityRenderer.itemRenderer
                     .renderItem(minecraft.thePlayer, stack, 0, IItemRenderer.ItemRenderType.EQUIPPED);
             } else {
@@ -645,16 +644,11 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glColor4f(1F, 1F, 1F, 1F);
         GL11.glTranslatef(x, y, 0.002F - scale / 3F);
-        GL11.glScalef(-scale / 1.4F, -scale / 1.4F, -scale / 1.4F);
-        GL11.glFrontFace(GL11.GL_CCW);
+        GL11.glScalef(scale / 1.4F, -scale / 1.4F, -scale / 1.4F);
         try {
-            if (!cachedLightingEnabled) {
-                RenderHelper.enableStandardItemLighting();
-                cachedLightingEnabled = true;
-            }
             renderCachedBlock(stack, minecraft, block);
         } finally {
-            GL11.glScalef(-inverseScale, -inverseScale, -inverseScale);
+            GL11.glScalef(inverseScale, -inverseScale, -inverseScale);
             GL11.glTranslatef(-x, -y, -(0.002F - scale / 3F));
         }
     }
