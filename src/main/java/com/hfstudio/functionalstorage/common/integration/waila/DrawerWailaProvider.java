@@ -92,7 +92,10 @@ public class DrawerWailaProvider implements IWailaDataProvider {
                     + NumberFormatUtil.formatNumberCompact(capacity));
         }
         if (tag.getBoolean("Locked")) {
-            tooltip.add(StatCollector.translateToLocal("functionalstorage.drawer.locked"));
+            String lockKey = tag.getBoolean("AllowAutomationIntoEmptyLockedSlots")
+                ? "functionalstorage.drawer.locked.automation_allowed"
+                : "functionalstorage.drawer.locked.automation_blocked";
+            tooltip.add(StatCollector.translateToLocal(lockKey));
         }
         int upgrades = tag.getInteger("Upgrades");
         if (upgrades > 0) {
@@ -143,6 +146,7 @@ public class DrawerWailaProvider implements IWailaDataProvider {
             return tag;
         }
         tag.setBoolean("Locked", drawer.isLocked());
+        tag.setBoolean("AllowAutomationIntoEmptyLockedSlots", drawer.allowsAutomationIntoEmptyLockedSlots());
         if (drawer instanceof AdaptiveMatrixTile matrix) {
             tag.setBoolean("AdaptivePowered", matrix.isPowered());
             tag.setBoolean("AdaptiveUsesRf", AdaptiveMatrixTile.usesRf());

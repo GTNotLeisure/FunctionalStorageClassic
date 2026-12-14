@@ -114,6 +114,9 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
     private static final ResourceLocation LOCK_TEXTURE = new ResourceLocation(
         FunctionalStorage.MOD_ID,
         "textures/blocks/lock.png");
+    private static final ResourceLocation ALLOW_EMPTY_SLOT_TEXTURE = new ResourceLocation(
+        FunctionalStorage.MOD_ID,
+        "textures/blocks/allow_empty_slot.png");
     private static final ResourceLocation ITEM_GLINT_TEXTURE = new ResourceLocation(
         "textures/misc/enchanted_item_glint.png");
     private ItemStack voidBadge;
@@ -337,7 +340,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 simpleIcons.flush();
             }
             if (drawer.isLocked()) {
-                renderLockBadge();
+                renderLockBadges(drawer.allowsAutomationIntoEmptyLockedSlots());
             }
             renderTextLabels(layout);
 
@@ -1278,21 +1281,30 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
     }
 
-    private void renderLockBadge() {
+    private void renderLockBadges(boolean allowsAutomationIntoEmptyLockedSlots) {
+        if (!allowsAutomationIntoEmptyLockedSlots) {
+            renderStateBadge(LOCK_TEXTURE, 0.5F);
+            return;
+        }
+        renderStateBadge(LOCK_TEXTURE, 0.5F);
+        renderStateBadge(ALLOW_EMPTY_SLOT_TEXTURE, 0.5F + LOCK_HALF * 3F);
+    }
+
+    private void renderStateBadge(ResourceLocation texture, float centerX) {
         // Only text labels follow; the enclosing drawer render restores GL state.
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         Minecraft.getMinecraft()
             .getTextureManager()
-            .bindTexture(LOCK_TEXTURE);
+            .bindTexture(texture);
         GL11.glColor4f(1F, 1F, 1F, 1F);
         Tessellator tessellator = Tessellator.instance;
         tessellator.startDrawingQuads();
-        tessellator.addVertexWithUV(0.5F - LOCK_HALF, LOCK_CENTER_Y + LOCK_HALF, Z_LOCK, 0D, 1D);
-        tessellator.addVertexWithUV(0.5F + LOCK_HALF, LOCK_CENTER_Y + LOCK_HALF, Z_LOCK, 1D, 1D);
-        tessellator.addVertexWithUV(0.5F + LOCK_HALF, LOCK_CENTER_Y - LOCK_HALF, Z_LOCK, 1D, 0D);
-        tessellator.addVertexWithUV(0.5F - LOCK_HALF, LOCK_CENTER_Y - LOCK_HALF, Z_LOCK, 0D, 0D);
+        tessellator.addVertexWithUV(centerX - LOCK_HALF, LOCK_CENTER_Y + LOCK_HALF, Z_LOCK, 0D, 1D);
+        tessellator.addVertexWithUV(centerX + LOCK_HALF, LOCK_CENTER_Y + LOCK_HALF, Z_LOCK, 1D, 1D);
+        tessellator.addVertexWithUV(centerX + LOCK_HALF, LOCK_CENTER_Y - LOCK_HALF, Z_LOCK, 1D, 0D);
+        tessellator.addVertexWithUV(centerX - LOCK_HALF, LOCK_CENTER_Y - LOCK_HALF, Z_LOCK, 0D, 0D);
         tessellator.draw();
     }
 
