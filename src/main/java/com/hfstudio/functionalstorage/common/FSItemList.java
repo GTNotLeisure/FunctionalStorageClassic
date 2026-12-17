@@ -84,7 +84,6 @@ public class FSItemList {
     public static final FSItemList AdaptiveCraftingGrid = register("adaptive_crafting_grid");
     public static final FSItemList AdaptiveDeposit = register("adaptive_deposit");
     public static final FSItemList AdaptiveUpgrade = register("adaptive_upgrade");
-    public static final FSItemList AdaptiveConfigurationTool = register("adaptive_configuration_tool");
 
     public static final FSItemList CompactingFramedDrawer = register("compacting_framed_drawer");
     public static final FSItemList FramedSimpleCompactingDrawer = register("framed_simple_compacting_drawer");

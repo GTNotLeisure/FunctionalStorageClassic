@@ -13,7 +13,6 @@ import net.minecraftforge.fluids.FluidContainerRegistry.FluidContainerData;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 import net.minecraftforge.oredict.ShapedOreRecipe;
-import net.minecraftforge.oredict.ShapelessOreRecipe;
 
 import com.hfstudio.functionalstorage.api.storage.IWoodType;
 import com.hfstudio.functionalstorage.api.storage.WoodTypeRegistry;
@@ -252,11 +251,6 @@ public class FunctionalStorageRecipes {
             Blocks.glass_pane,
             'D',
             "gemDiamond");
-        GameRegistry.addRecipe(
-            new ShapelessOreRecipe(
-                FSItemList.AdaptiveConfigurationTool.get(),
-                FSItemList.ConfigurationTool.get(),
-                Items.diamond));
         registerProtectedDrawerRecipe(
             FSItemList.AdaptiveMatrix.get(),
             "DGI",

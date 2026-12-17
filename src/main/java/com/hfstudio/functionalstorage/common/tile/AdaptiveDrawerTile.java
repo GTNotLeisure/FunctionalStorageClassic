@@ -67,7 +67,6 @@ public class AdaptiveDrawerTile extends WoodDrawerTile implements AdaptiveDispla
         int slot) {
         ItemStack held = player.getHeldItem();
         if (held == null || held.getItem() == RegistrationHandler.configurationTool
-            || held.getItem() == RegistrationHandler.adaptiveConfigurationTool
             || held.getItem() == RegistrationHandler.linkingTool
             || held.getItem() instanceof IStorageUpgrade) {
             return super.onSlotActivated(player, side, hitX, hitY, hitZ, slot);

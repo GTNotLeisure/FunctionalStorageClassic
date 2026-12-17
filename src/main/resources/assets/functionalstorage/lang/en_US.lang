@@ -74,7 +74,6 @@ tile.functionalstorage.warped_4.name=Warped Drawer (2x2)
 # Items and upgrades
 item.functionalstorage.adaptive_upgrade.name=§eAdaptive Upgrade
 item.functionalstorage.adaptive_upgrade.tooltip=Links adaptive drawers to an adaptive matrix and enables network presentation controls.
-item.functionalstorage.adaptive_configuration_tool.name=Adaptive Configuration Tool
 item.functionalstorage.andesite_generator_upgrade_1.name=§eAndesite Generator Upgrade (T1)
 item.functionalstorage.andesite_generator_upgrade_2.name=§eAndesite Generator Upgrade (T2)
 item.functionalstorage.andesite_generator_upgrade_3.name=§eAndesite Generator Upgrade (T3)

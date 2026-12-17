@@ -97,6 +97,13 @@ public class MissingMappingsHandler {
 
     public static boolean remap(MissingMapping mapping) {
         if (mapping.type == GameRegistry.Type.ITEM) {
+            // Forge cannot merge two saved item IDs into the existing configuration tool.
+            if ((FunctionalStorage.MOD_ID + ":adaptive_configuration_tool").equals(mapping.name)) {
+                mapping.ignore();
+                FunctionalStorage.LOG
+                    .warn("Removed obsolete item {}. Use the Configuration Tool instead.", mapping.name);
+                return true;
+            }
             Item replacement = ITEM_REMAPPINGS.get(mapping.name);
             if (replacement == null) return false;
             mapping.remap(replacement);

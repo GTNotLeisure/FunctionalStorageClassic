@@ -74,7 +74,6 @@ tile.functionalstorage.warped_4.name=诡异抽屉（2x2）
 # Items and upgrades
 item.functionalstorage.adaptive_upgrade.name=§e自适应升级
 item.functionalstorage.adaptive_upgrade.tooltip=将自适应抽屉连接到自适应矩阵，并启用网络显示控制。
-item.functionalstorage.adaptive_configuration_tool.name=自适应配置工具
 item.functionalstorage.andesite_generator_upgrade_1.name=§e安山岩生成升级（T1）
 item.functionalstorage.andesite_generator_upgrade_2.name=§e安山岩生成升级（T2）
 item.functionalstorage.andesite_generator_upgrade_3.name=§e安山岩生成升级（T3）

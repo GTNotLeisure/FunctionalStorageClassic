@@ -48,7 +48,6 @@ import com.hfstudio.functionalstorage.common.block.controller.AdaptiveMatrixBloc
 import com.hfstudio.functionalstorage.common.block.controller.ControllerExtensionBlock;
 import com.hfstudio.functionalstorage.common.block.controller.DrawerControllerBlock;
 import com.hfstudio.functionalstorage.common.integration.Mods;
-import com.hfstudio.functionalstorage.common.item.AdaptiveConfigurationToolItem;
 import com.hfstudio.functionalstorage.common.item.ConfigurationToolItem;
 import com.hfstudio.functionalstorage.common.item.DrawerBlockItem;
 import com.hfstudio.functionalstorage.common.item.EnderDrawerBlockItem;
@@ -160,7 +159,6 @@ public class RegistrationHandler {
     public static final Map<String, List<GenerationUpgradeItem>> GENERATION_UPGRADE_GROUPS = new LinkedHashMap<>();
 
     public static ConfigurationToolItem configurationTool;
-    public static AdaptiveConfigurationToolItem adaptiveConfigurationTool;
     public static LinkingToolItem linkingTool;
 
     public static void registerBlocks() {
@@ -429,12 +427,6 @@ public class RegistrationHandler {
         configurationTool = new ConfigurationToolItem();
         GameRegistry.registerItem(configurationTool, "configuration_tool");
         FSItemList.ConfigurationTool.set(configurationTool);
-
-        if (FunctionalStorageConfig.ADAPTIVE.enabled) {
-            adaptiveConfigurationTool = new AdaptiveConfigurationToolItem();
-            GameRegistry.registerItem(adaptiveConfigurationTool, "adaptive_configuration_tool");
-            FSItemList.AdaptiveConfigurationTool.set(adaptiveConfigurationTool);
-        }
 
         linkingTool = new LinkingToolItem();
         GameRegistry.registerItem(linkingTool, "linking_tool");
