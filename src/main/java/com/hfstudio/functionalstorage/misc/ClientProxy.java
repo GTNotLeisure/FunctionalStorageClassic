@@ -14,6 +14,7 @@ import com.hfstudio.functionalstorage.client.integration.NEIStorageTooltips;
 import com.hfstudio.functionalstorage.client.integration.StorageOverlayHandler;
 import com.hfstudio.functionalstorage.client.render.DrawerContainerHintOverlay;
 import com.hfstudio.functionalstorage.client.render.LinkingToolOverlay;
+import com.hfstudio.functionalstorage.client.render.WirelessLinkOverlay;
 import com.hfstudio.functionalstorage.common.integration.Mods;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -39,6 +40,7 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(new DrawerTooltipRenderer());
         MinecraftForge.EVENT_BUS.register(new DrawerContainerHintOverlay());
         MinecraftForge.EVENT_BUS.register(new LinkingToolOverlay());
+        MinecraftForge.EVENT_BUS.register(new WirelessLinkOverlay());
         if (Mods.NotEnoughItems.isModLoaded()) {
             NEIGuiIntegration.register();
             NEIStorageShortcuts.register();

@@ -730,6 +730,10 @@ functionalstorage.gui.config.client.defaultshowupgrades=默认显示升级
 functionalstorage.gui.config.client.defaultshowupgrades.tooltip=新放置的抽屉默认显示已安装的升级。
 functionalstorage.gui.config.client.prioritizefluidcontainerdeposit=优先存入容器流体
 functionalstorage.gui.config.client.prioritizefluidcontainerdeposit.tooltip=控制器一键存入或 BogoSorter 卸货时，先尝试存入容器内的流体，再存入物品。
+functionalstorage.gui.config.client.showwirelesslinks=显示无线绑定连线
+functionalstorage.gui.config.client.showwirelesslinks.tooltip=仅在手持链接工具时显示无线连线。推出时橙色亮段移向目标，抽入时青色亮段移向抽屉。
+functionalstorage.gui.config.client.linkingtoolwirelessrange=链接工具无线连线显示半径
+functionalstorage.gui.config.client.linkingtoolwirelessrange.tooltip=手持链接工具时，显示此半径内已加载抽屉的无线连线，单位为格。
 
 # Adaptive storage configuration
 functionalstorage.gui.config.adaptive=自适应存储

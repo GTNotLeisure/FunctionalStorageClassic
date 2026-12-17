@@ -730,6 +730,10 @@ functionalstorage.gui.config.client.defaultshowupgrades=Show Upgrades By Default
 functionalstorage.gui.config.client.defaultshowupgrades.tooltip=Show installed upgrades on newly placed drawers by default.
 functionalstorage.gui.config.client.prioritizefluidcontainerdeposit=Prioritize Fluid Container Deposit
 functionalstorage.gui.config.client.prioritizefluidcontainerdeposit.tooltip=Try depositing fluid from containers before depositing items during controller quick deposit or BogoSorter drop-off.
+functionalstorage.gui.config.client.showwirelesslinks=Show Wireless Links
+functionalstorage.gui.config.client.showwirelesslinks.tooltip=Show wireless links only while holding a Linking Tool. Orange pulses move toward push targets and cyan pulses move back to the drawer for pulls.
+functionalstorage.gui.config.client.linkingtoolwirelessrange=Linking Tool Wireless Range
+functionalstorage.gui.config.client.linkingtoolwirelessrange.tooltip=Show wireless links for loaded drawers within this radius in blocks while holding a Linking Tool.
 
 # Adaptive storage configuration
 functionalstorage.gui.config.adaptive=Adaptive Storage

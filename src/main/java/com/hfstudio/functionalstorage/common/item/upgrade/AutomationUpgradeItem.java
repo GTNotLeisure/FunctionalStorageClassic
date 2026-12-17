@@ -12,9 +12,11 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.Constants.NBT;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
@@ -36,6 +38,15 @@ public class AutomationUpgradeItem extends UpgradeItem implements IStorageUpgrad
     private static final String KEY_TIMER = "Timer";
     private static final String KEY_FILTER = "Filter";
     private static final String KEY_SLOTS = "SelectedSlots";
+    private static final String KEY_TARGET = "WirelessTarget";
+    private static final String KEY_DIMENSION = "WirelessDimension";
+    private static final String KEY_SIDE = "WirelessSide";
+
+    public enum TransferDirection {
+        NONE,
+        PUSH,
+        PULL
+    }
 
     @Getter
     public enum RelativeDirection {
@@ -92,6 +103,57 @@ public class AutomationUpgradeItem extends UpgradeItem implements IStorageUpgrad
         return false;
     }
 
+    @Nonnull
+    public TransferDirection getTransferDirection() {
+        return TransferDirection.NONE;
+    }
+
+    public void setWirelessTarget(@Nonnull ItemStack stack, int x, int y, int z) {
+        tagOf(stack).setIntArray(KEY_TARGET, new int[] { x, y, z });
+    }
+
+    @Nullable
+    public int[] getWirelessTarget(@Nonnull ItemStack stack) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null || !tag.hasKey(KEY_TARGET, NBT.TAG_INT_ARRAY)) return null;
+        int[] target = tag.getIntArray(KEY_TARGET);
+        return target.length == 3 ? target : null;
+    }
+
+    @Nullable
+    public int[] getWirelessTarget(@Nonnull ItemStack stack, @Nonnull World world) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (!isWireless() || tag == null
+            || (tag.hasKey(KEY_DIMENSION) && tag.getInteger(KEY_DIMENSION) != world.provider.dimensionId)) {
+            return null;
+        }
+        return getWirelessTarget(stack);
+    }
+
+    @Nullable
+    protected TileEntity resolveTransferTarget(@Nonnull ControllableDrawerTile tile, @Nonnull ItemStack stack) {
+        World world = tile.getWorldObj();
+        if (!isWireless()) {
+            ForgeDirection side = UpgradeTargeting.targetDirection(tile, stack);
+            return world
+                .getTileEntity(tile.xCoord + side.offsetX, tile.yCoord + side.offsetY, tile.zCoord + side.offsetZ);
+        }
+        int[] target = getWirelessTarget(stack, world);
+        if (target == null || !world.blockExists(target[0], target[1], target[2])) return null;
+        return world.getTileEntity(target[0], target[1], target[2]);
+    }
+
+    @Nonnull
+    protected ForgeDirection transferAccessSide(@Nonnull ControllableDrawerTile tile, @Nonnull ItemStack stack) {
+        if (!isWireless()) {
+            return UpgradeTargeting.targetDirection(tile, stack)
+                .getOpposite();
+        }
+        NBTTagCompound tag = stack.getTagCompound();
+        return tag != null && tag.hasKey(KEY_SIDE) ? ForgeDirection.getOrientation(tag.getInteger(KEY_SIDE))
+            : ForgeDirection.UNKNOWN;
+    }
+
     public long getEfficiencyMultiplier(@Nonnull ItemStack stack) {
         int count = UpgradeSettings.getAugmentCount(
             stack,
@@ -125,9 +187,9 @@ public class AutomationUpgradeItem extends UpgradeItem implements IStorageUpgrad
             return true;
         }
         NBTTagCompound tag = tagOf(stack);
-        tag.setIntArray("WirelessTarget", new int[] { x, y, z });
-        tag.setInteger("WirelessDimension", world.provider.dimensionId);
-        tag.setInteger("WirelessSide", side);
+        setWirelessTarget(stack, x, y, z);
+        tag.setInteger(KEY_DIMENSION, world.provider.dimensionId);
+        tag.setInteger(KEY_SIDE, side);
         ToolFeedback.send(player, new ChatComponentTranslation("functionalstorage.upgrade.wireless_target", x, y, z));
         return true;
     }
@@ -256,8 +318,9 @@ public class AutomationUpgradeItem extends UpgradeItem implements IStorageUpgrad
                 StatCollector
                     .translateToLocalFormatted("functionalstorage.upgrade.efficiency", getEfficiencyMultiplier(stack)));
         }
-        if (this instanceof PullingUpgradeItem || this instanceof PushingUpgradeItem) {
-            boolean pull = this instanceof PullingUpgradeItem;
+        TransferDirection direction = getTransferDirection();
+        if (direction != TransferDirection.NONE) {
+            boolean pull = direction == TransferDirection.PULL;
             String operation = pull ? "pull" : "push";
             tooltip.add(
                 StatCollector.translateToLocalFormatted(
@@ -298,9 +361,8 @@ public class AutomationUpgradeItem extends UpgradeItem implements IStorageUpgrad
         }
         if (isWireless()) {
             tooltip.add(StatCollector.translateToLocal("functionalstorage.upgrade.wireless_use"));
-            int[] target = stack.hasTagCompound() ? stack.getTagCompound()
-                .getIntArray("WirelessTarget") : new int[0];
-            if (target.length == 3) tooltip.add(
+            int[] target = getWirelessTarget(stack);
+            if (target != null) tooltip.add(
                 StatCollector.translateToLocalFormatted(
                     "functionalstorage.upgrade.wireless_target",
                     target[0],

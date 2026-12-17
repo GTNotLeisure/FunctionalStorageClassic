@@ -654,6 +654,17 @@ public class FunctionalStorageConfig {
         @Config.DefaultBoolean(true)
         @Config.Order(6)
         public boolean prioritizeFluidContainerDeposit = true;
+
+        @Config.Comment("Show wireless push and pull links only while holding a Linking Tool")
+        @Config.DefaultBoolean(true)
+        @Config.Order(7)
+        public boolean showWirelessLinks = true;
+
+        @Config.Comment("Wireless link display radius in blocks while holding a Linking Tool")
+        @Config.RangeInt(min = 1, max = 256)
+        @Config.DefaultInt(128)
+        @Config.Order(8)
+        public int linkingToolWirelessRange = 128;
     }
 
     public static class Adaptive {

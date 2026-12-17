@@ -18,6 +18,7 @@ public enum DrawerAttachment {
     FLOOR("floor"),
     CEILING("ceiling");
 
+    private static final DrawerAttachment[] BY_INDEX = values();
     private final String id;
 
     DrawerAttachment(String id) {
@@ -31,8 +32,7 @@ public enum DrawerAttachment {
      * @return the matching attachment, or {@link #WALL} when out of range
      */
     public static DrawerAttachment byIndex(int index) {
-        DrawerAttachment[] values = values();
-        return index < 0 || index >= values.length ? WALL : values[index];
+        return index < 0 || index >= BY_INDEX.length ? WALL : BY_INDEX[index];
     }
 
     public ForgeDirection asDirection() {

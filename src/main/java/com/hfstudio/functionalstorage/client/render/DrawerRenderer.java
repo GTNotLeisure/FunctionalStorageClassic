@@ -132,6 +132,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
     private final BlockModelKey blockLookupKey = new BlockModelKey();
     private final ItemSlots itemSlots = new ItemSlots();
     private final SimpleIconBatch simpleIcons = new SimpleIconBatch();
+    private final IndicatorBatch indicators = new IndicatorBatch();
     private TextLabel[] textLabels = new TextLabel[DrawerFaceLayout.X_4.getSlotCount()];
     private int textLabelCount;
     private final RenderItem renderer = new RenderItem() {
@@ -277,8 +278,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
 
         DrawerOptions options = drawer.getDrawerOptions();
-        boolean showSlots = options.isShowItemRender() || options.isShowItemCount()
-            || options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0;
+        int indicatorMode = options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR);
+        boolean showSlots = options.isShowItemRender() || options.isShowItemCount() || indicatorMode != 0;
         if (!showSlots && !options.isShowUpgrades() && !drawer.isLocked()) {
             return;
         }
@@ -322,6 +323,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             cubes.clear();
             simpleIcons.clear();
             textLabelCount = 0;
+            indicators.begin(indicatorMode, iconScale(layout));
 
             if (storage instanceof IBigItemHandler items) {
                 renderItemSlots(items, entries, layout, options);
@@ -330,6 +332,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             } else if (storage instanceof IBigAspectHandler aspects) {
                 renderAspectSlots(aspects, entries, layout, options);
             }
+            indicators.flush();
             if (options.isShowUpgrades()) {
                 renderUpgrades(drawer);
             }
@@ -396,7 +399,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             cubes.flush();
         }
         boolean showCount = options.isShowItemCount();
-        boolean showIndicator = options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0;
+        boolean showIndicator = indicators.enabled();
         if (!showIndicator && !showCount) return;
         if (showIndicator) simpleIcons.flush();
         for (int slot = 0; slot < itemSlots.slotLimit; slot++) {
@@ -410,16 +413,14 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 renderText(StorageAmountFormatter.formatDisplay(snapshot.getAmount(), false), centerX, centerY, scale);
             }
             if (showIndicator) {
-                renderIndicator(
+                indicators.add(
                     centerX,
                     centerY,
-                    scale,
                     ratio(
                         snapshot.getAmount(),
                         entries == null ? handler.getCapacity(slot)
                             : entries.get(slot)
-                                .capacity()),
-                    options);
+                                .capacity()));
             }
         }
     }
@@ -464,8 +465,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                     centerY,
                     iconScale(layout));
             }
-            if (hasTemplate && options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0) {
-                renderIndicator(centerX, centerY, iconScale(layout), ratio(snapshot.getAmount(), capacity), options);
+            if (hasTemplate && indicators.enabled()) {
+                indicators.add(centerX, centerY, ratio(snapshot.getAmount(), capacity));
             }
         }
     }
@@ -494,17 +495,15 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                     centerY,
                     iconScale(layout));
             }
-            if (options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR) != 0) {
-                renderIndicator(
+            if (indicators.enabled()) {
+                indicators.add(
                     centerX,
                     centerY,
-                    iconScale(layout),
                     ratio(
                         snapshot.getAmount(),
                         entries == null ? handler.getCapacity(slot)
                             : entries.get(slot)
-                                .capacity()),
-                    options);
+                                .capacity()));
             }
         }
     }
@@ -1369,42 +1368,78 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         private float y;
     }
 
-    private void renderIndicator(float centerX, float centerY, float iconScale, float fill, DrawerOptions options) {
-        int mode = options.getAdvancedValue(ConfigurationToolItem.ConfigurationAction.INDICATOR);
-        if (mode == 0) {
-            return;
+    /** Collects all slot indicators on one face for a single draw call. */
+    private static class IndicatorBatch {
+
+        private Indicator[] entries = new Indicator[DrawerFaceLayout.X_4.getSlotCount()];
+        private int size;
+        private int mode;
+        private float offsetY;
+
+        private void begin(int mode, float iconScale) {
+            this.mode = mode;
+            offsetY = iconScale > 0.25F ? 0.425F : 0.22F;
+            size = 0;
         }
-        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_LIGHTING_BIT);
-        GL11.glPushMatrix();
-        try {
-            GL11.glTranslatef(centerX, centerY + (iconScale > 0.25F ? 0.425F : 0.22F), Z_INDICATOR);
-            GL11.glDisable(GL11.GL_LIGHTING);
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
-            boolean showFill = mode == 1 || fill >= 1F;
-            if (mode != 3 || showFill) {
+
+        private boolean enabled() {
+            return mode != 0;
+        }
+
+        private void add(float x, float y, float fill) {
+            if (mode == 3 && fill < 1F) return;
+            if (size == entries.length) entries = Arrays.copyOf(entries, size * 2);
+            Indicator entry = entries[size];
+            if (entry == null) entry = entries[size] = new Indicator();
+            entry.x = x;
+            entry.y = y + offsetY;
+            entry.edge = mode == 1 || fill >= 1F ? INDICATOR_HALF_WIDTH * Math.max(0.02F, fill) : 0F;
+            size++;
+        }
+
+        private void flush() {
+            if (size == 0) return;
+            GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_LIGHTING_BIT);
+            try {
+                GL11.glDisable(GL11.GL_LIGHTING);
+                GL11.glDisable(GL11.GL_TEXTURE_2D);
                 Tessellator tessellator = Tessellator.instance;
                 tessellator.startDrawingQuads();
-                if (mode != 3) {
-                    tessellator.setColorOpaque_F(0.1F, 0.1F, 0.1F);
-                    addIndicatorQuad(tessellator, INDICATOR_HALF_WIDTH);
-                }
-                if (showFill) {
-                    tessellator.setColorOpaque_F(0.2F, 0.8F, 0.2F);
-                    addIndicatorQuad(tessellator, INDICATOR_HALF_WIDTH * Math.max(0.02F, fill));
-                }
+                for (int i = 0; i < size; i++) entries[i].draw(tessellator);
                 tessellator.draw();
+            } finally {
+                GL11.glPopAttrib();
             }
-        } finally {
-            GL11.glPopMatrix();
-            GL11.glPopAttrib();
         }
     }
 
-    private void addIndicatorQuad(Tessellator tessellator, float halfWidth) {
-        tessellator.addVertex(-halfWidth, INDICATOR_HALF_HEIGHT, 0D);
-        tessellator.addVertex(halfWidth, INDICATOR_HALF_HEIGHT, 0D);
-        tessellator.addVertex(halfWidth, -INDICATOR_HALF_HEIGHT, 0D);
-        tessellator.addVertex(-halfWidth, -INDICATOR_HALF_HEIGHT, 0D);
+    private static class Indicator {
+
+        private float x;
+        private float y;
+        private float edge;
+
+        private void draw(Tessellator tessellator) {
+            if (edge < INDICATOR_HALF_WIDTH) {
+                tessellator.setColorOpaque_F(0.1F, 0.1F, 0.1F);
+                if (edge == 0F) {
+                    quad(tessellator, x - INDICATOR_HALF_WIDTH, x + INDICATOR_HALF_WIDTH);
+                    return;
+                }
+                // The background and fill share edges without overlapping.
+                quad(tessellator, x - INDICATOR_HALF_WIDTH, x - edge);
+                quad(tessellator, x + edge, x + INDICATOR_HALF_WIDTH);
+            }
+            tessellator.setColorOpaque_F(0.2F, 0.8F, 0.2F);
+            quad(tessellator, x - edge, x + edge);
+        }
+
+        private void quad(Tessellator tessellator, float left, float right) {
+            tessellator.addVertex(left, y + INDICATOR_HALF_HEIGHT, Z_INDICATOR);
+            tessellator.addVertex(right, y + INDICATOR_HALF_HEIGHT, Z_INDICATOR);
+            tessellator.addVertex(right, y - INDICATOR_HALF_HEIGHT, Z_INDICATOR);
+            tessellator.addVertex(left, y - INDICATOR_HALF_HEIGHT, Z_INDICATOR);
+        }
     }
 
     @Nullable
