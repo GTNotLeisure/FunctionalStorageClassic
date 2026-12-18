@@ -77,16 +77,12 @@ import thaumcraft.api.aspects.Aspect;
 @SideOnly(Side.CLIENT)
 public class DrawerRenderer extends TileEntitySpecialRenderer implements IResourceManagerReloadListener {
 
-    /**
-     * Face-plane offsets along the block's depth axis. The face transform negates
-     * the emitted z, so a larger emitted value ends up closer to the viewer:
-     * the count is drawn in front of the flat icon plane rather than sharing it.
-     */
-    private static final float Z_ICON = -0.035F;
-    private static final float Z_ICON_2D = -0.02F;
-    private static final float Z_TEXT = -0.01F;
+    // Local +Z points into the drawer. The count sits just in front of the icon.
+    private static final float Z_ICON = 0.035F;
+    private static final float Z_ICON_2D = 0.02F;
+    private static final float Z_TEXT = 0.01F;
     private static final float MAX_X4_TEXT_WIDTH_PIXELS = 6F;
-    private static final float Z_INDICATOR = 0.004F;
+    private static final float Z_INDICATOR = -0.004F;
     private static final float ICON_HALF_EXTENT = 0.5F;
     /**
      * Fluid cavity bounds in model units, matching the {@code fluid_inner} panels
@@ -112,7 +108,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
     private static final float LOCK_HALF = 0.5F / 16F;
     private static final float LOCK_CENTER_Y = LOCK_HALF;
     private static final float LOCK_PAIR_OFFSET = LOCK_HALF * 1.5F;
-    private static final float Z_LOCK = 0.006F;
+    private static final float Z_LOCK = -0.006F;
     private static final int MAX_CACHED_BLOCK_TYPES = 2048;
     private static final ResourceLocation LOCK_TEXTURE = new ResourceLocation(
         FunctionalStorage.MOD_ID,
@@ -230,7 +226,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             try {
                 textureManager.bindTexture(TextureMap.locationBlocksTexture);
                 GL11.glEnable(GL11.GL_ALPHA_TEST);
-                // The GUI depth reflection cancels the drawer reflection, including for translucent models.
+                // The GUI model and inventory depth transforms cancel their Z reflections.
                 GL11.glEnable(GL11.GL_CULL_FACE);
                 GL11.glCullFace(GL11.GL_BACK);
                 GL11.glFrontFace(GL11.GL_CCW);
@@ -546,7 +542,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
         GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
         GL11.glTranslatef(1F, 1F, 0F);
-        GL11.glScalef(-1F, -1F, -1F);
+        // Keep the transform right-handed so generated quad normals face outwards.
+        GL11.glScalef(-1F, -1F, 1F);
     }
 
     private void renderStack(ItemStack stack, float x, float y, float scale) {
@@ -627,21 +624,30 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
             GL11.glColor4f(1F, 1F, 1F, 1F);
             if (raised) {
                 // Seat the full model in the face instead of floating it ahead of the label.
-                GL11.glTranslatef(x, y, 0.002F - scale / 3f);
-                GL11.glScalef(scale / 1.4f, -scale / 1.4f, -scale / 1.4f);
+                GL11.glTranslatef(x, y, scale / 3F - 0.002F);
+                GL11.glScalef(scale / 1.4f, -scale / 1.4f, scale / 1.4f);
                 setRaisedBlockWinding();
                 minecraft.entityRenderer.itemRenderer
                     .renderItem(minecraft.thePlayer, stack, 0, IItemRenderer.ItemRenderType.EQUIPPED);
             } else {
                 GL11.glTranslatef(x, y, Z_ICON_2D);
-                GL11.glScalef(scale / 16F, scale / 16F, 0.0001F);
-                modelView.clear();
-                GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, modelView);
-                // Keep flattening and face rotation out of GUI normal and light transforms.
-                GL11.glMatrixMode(GL11.GL_PROJECTION);
-                GL11.glMultMatrix(modelView);
-                GL11.glMatrixMode(GL11.GL_MODELVIEW);
-                GL11.glLoadIdentity();
+                boolean shaders = usesShaders();
+                // Inventory block models reflect Z internally, while flat sprites use the face winding.
+                float depth = !shaders || usesInventoryBlockTransform(stack) ? -0.0001F : 0.0001F;
+                GL11.glScalef(scale / 16F, scale / 16F, depth);
+                // Shader packs reconstruct world positions from the model-view matrix.
+                if (!shaders) {
+                    // Keep face rotation and flattening out of fixed-function GUI lighting.
+                    modelView.clear();
+                    GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, modelView);
+                    GL11.glMatrixMode(GL11.GL_PROJECTION);
+                    GL11.glMultMatrix(modelView);
+                    GL11.glMatrixMode(GL11.GL_MODELVIEW);
+                    GL11.glLoadIdentity();
+                    RenderHelper.enableGUIStandardItemLighting();
+                } else {
+                    GL11.glDisable(GL11.GL_LIGHTING);
+                }
                 renderGuiItem(minecraft, stack);
             }
         } finally {
@@ -656,8 +662,21 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         }
     }
 
+    private boolean usesInventoryBlockTransform(ItemStack stack) {
+        IItemRenderer custom = MinecraftForgeClient.getItemRenderer(stack, IItemRenderer.ItemRenderType.INVENTORY);
+        if (custom != null) {
+            return custom.shouldUseRenderHelper(
+                IItemRenderer.ItemRenderType.INVENTORY,
+                stack,
+                IItemRenderer.ItemRendererHelper.INVENTORY_BLOCK);
+        }
+        return stack.getItemSpriteNumber() == 0 && RenderBlocks.renderItemIn3d(
+            Block.getBlockFromItem(stack.getItem())
+                .getRenderType());
+    }
+
     private void setRaisedBlockWinding() {
-        // The drawer reflects three axes and the raised model reflects two, reversing the winding.
+        // The raised model reflects Y, reversing its winding.
         GL11.glFrontFace(GL11.GL_CW);
         GL11.glCullFace(GL11.GL_BACK);
     }
@@ -711,8 +730,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 Minecraft.getMinecraft()
                     .getTextureManager()
                     .bindTexture(TextureMap.locationBlocksTexture);
-                GL11.glTranslatef(0F, 0F, 0.002F - scale / 3F);
-                GL11.glScalef(unit, -unit, -unit);
+                GL11.glTranslatef(0F, 0F, scale / 3F - 0.002F);
+                GL11.glScalef(unit, -unit, unit);
                 GL11.glRotatef(90F, 0F, 1F, 0F);
                 Tessellator tessellator = Tessellator.instance;
                 tessellator.startDrawingQuads();
@@ -738,6 +757,10 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         private float y;
     }
 
+    private static boolean usesShaders() {
+        return Mods.Angelica.isModLoaded() && isShaderPackInUse();
+    }
+
     @Optional.Method(modid = "angelica")
     private static boolean isShaderPackInUse() {
         return IrisApi.getInstance()
@@ -746,7 +769,7 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
 
     private boolean canBatchCube(ItemStack stack, Block block) {
         // Shader packs need the per-item material IDs assigned by renderBlockAsItem.
-        if (Mods.Angelica.isModLoaded() && isShaderPackInUse()) return false;
+        if (usesShaders()) return false;
         if (stack.hasTagCompound() || stack.getItemSpriteNumber() != 0
             || TessellatorManager.isCurrentlyCapturing()
             || TessellatorManager.shouldInterceptDraw(Tessellator.instance)) {
@@ -820,7 +843,6 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
         float previousDepth = renderer.zLevel;
         try {
             renderer.zLevel = 0F;
-            RenderHelper.enableGUIStandardItemLighting();
             if (!ForgeHooksClient.renderInventoryItem(
                 inventoryBlocks,
                 minecraft.getTextureManager(),
@@ -1167,8 +1189,8 @@ public class DrawerRenderer extends TileEntitySpecialRenderer implements IResour
                 right,
                 top,
                 bottom,
-                -(CAVITY_NEAR + CAVITY_FRONT_INSET) / 16F,
-                -(CAVITY_FAR - CAVITY_BACK_INSET) / 16F,
+                (CAVITY_NEAR + CAVITY_FRONT_INSET) / 16F,
+                (CAVITY_FAR - CAVITY_BACK_INSET) / 16F,
                 color);
             tessellator.draw();
         } finally {
