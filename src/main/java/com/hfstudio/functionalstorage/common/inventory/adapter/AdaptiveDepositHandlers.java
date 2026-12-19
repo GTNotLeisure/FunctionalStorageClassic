@@ -60,6 +60,12 @@ public class AdaptiveDepositHandlers {
         }
 
         @Override
+        public boolean hasLockedTemplate(@Nonnull K key) {
+            H handler = target.get();
+            return handler != null && handler.hasLockedTemplate(key);
+        }
+
+        @Override
         public boolean isLocked() {
             H handler = target.get();
             return handler != null && handler.isLocked();

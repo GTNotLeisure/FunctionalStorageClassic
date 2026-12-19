@@ -63,6 +63,15 @@ public abstract class AbstractStorageHandler<S extends StorageSnapshot<S, K>, K 
         return templates.length;
     }
 
+    @Override
+    public boolean hasLockedTemplate(@Nonnull K key) {
+        // A filter lookup needs no amount-bearing snapshots, even for creative drawers.
+        for (int index = 0; index < templates.length; index++) {
+            if (isLocked(index) && key.equals(templates[index].getKey())) return true;
+        }
+        return false;
+    }
+
     @Nonnull
     @Override
     public final S getSnapshot(int index) {

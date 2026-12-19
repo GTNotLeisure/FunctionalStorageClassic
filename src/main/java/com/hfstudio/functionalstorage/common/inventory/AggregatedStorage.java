@@ -200,6 +200,16 @@ public class AggregatedStorage<S extends StorageSnapshot<S, K>, K extends Storag
     }
 
     @Override
+    public boolean hasLockedTemplate(@Nonnull K key) {
+        // Walk children directly to avoid resolving every aggregate index twice.
+        for (int index = 0; index < children.size(); index++) {
+            IStorageHandler<S, K> child = children.get(index);
+            if (child.hasLockedSlots() && child.hasLockedTemplate(key)) return true;
+        }
+        return false;
+    }
+
+    @Override
     public boolean voidsOverflow(int index) {
         int child = childIndex(index);
         return child >= 0 && children.get(child)

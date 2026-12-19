@@ -201,7 +201,9 @@ public class DrawerMEInventoryHandler implements IStorageBusMonitor<IAEItemStack
     @Override
     @Optional.Method(modid = "appliedenergistics2")
     public boolean isPrioritized(IAEItemStack input) {
-        return false;
+        if (input == null || !handler.hasLockedSlots()) return false;
+        ItemStack stack = input.getItemStack();
+        return stack != null && stack.getItem() != null && handler.hasLockedTemplate(new ItemStorageKey(stack));
     }
 
     @Override

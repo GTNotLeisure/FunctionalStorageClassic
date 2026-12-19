@@ -8,6 +8,7 @@ import java.util.Map;
 
 import org.jetbrains.annotations.NotNull;
 
+import com.hfstudio.functionalstorage.api.storage.AspectStorageKey;
 import com.hfstudio.functionalstorage.api.storage.AspectSummary;
 import com.hfstudio.functionalstorage.api.storage.BigAspectStack;
 import com.hfstudio.functionalstorage.api.storage.IBigAspectHandler;
@@ -184,7 +185,9 @@ public class DrawerMEEssentiaInventoryHandler implements IStorageBusMonitor<AEEs
     @Override
     @Optional.Method(modid = "thaumicenergistics")
     public boolean isPrioritized(AEEssentiaStack input) {
-        return false;
+        return input != null && input.getAspect() != null
+            && handler.hasLockedSlots()
+            && handler.hasLockedTemplate(new AspectStorageKey(input.getAspect()));
     }
 
     @Override

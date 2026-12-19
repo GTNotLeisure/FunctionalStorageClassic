@@ -61,6 +61,20 @@ public interface IStorageHandler<S extends StorageSnapshot<S, K>, K extends Stor
     }
 
     /**
+     * Matches an exact locked filter independently of stock and free space.
+     * An unconfigured slot never matches, even when automation may fill it.
+     */
+    default boolean hasLockedTemplate(@Nonnull K key) {
+        int count = getStorageCount();
+        for (int index = 0; index < count; index++) {
+            if (isLocked(index) && key.equals(getSnapshot(index).getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * @return whether automation may configure an empty slot retained by a lock
      */
     default boolean allowsAutomationIntoEmptyLockedSlots() {

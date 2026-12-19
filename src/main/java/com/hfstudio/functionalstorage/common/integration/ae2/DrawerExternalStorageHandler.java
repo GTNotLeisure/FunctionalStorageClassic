@@ -5,6 +5,7 @@ import javax.annotation.Nullable;
 
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.IFluidHandler;
 
 import com.hfstudio.functionalstorage.common.tile.base.ControllableDrawerTile;
 
@@ -13,7 +14,6 @@ import appeng.api.storage.IExternalStorageHandler;
 import appeng.api.storage.IMEInventory;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStackType;
-import appeng.util.item.AEItemStackType;
 import cpw.mods.fml.common.Optional;
 import thaumicenergistics.common.storage.AEEssentiaStackType;
 
@@ -22,10 +22,8 @@ import thaumicenergistics.common.storage.AEEssentiaStackType;
  * AE2 grid host.
  *
  * <p>
- * The monitors themselves are held by {@link DrawerBridgeCache}, which hands one
- * monitor per drawer to every bus that reads it. A fresh monitor per request
- * would instead leave an abandoned subscription behind on every bus rebuild,
- * each still delivering events to a discarded object.
+ * Item and essentia monitors are shared through {@link DrawerBridgeCache}.
+ * Fluid monitors poll the Forge port and keep the side and filter of each bus.
  * </p>
  */
 @Optional.Interface(
@@ -37,8 +35,9 @@ public class DrawerExternalStorageHandler implements IExternalStorageHandler {
     @Override
     @Optional.Method(modid = "appliedenergistics2")
     public boolean canHandle(TileEntity te, ForgeDirection d, StorageChannel channel, BaseActionSource mySrc) {
-        return channel == StorageChannel.ITEMS && te instanceof ControllableDrawerTile
-            && ((ControllableDrawerTile) te).getItemHandler() != null;
+        if (!(te instanceof ControllableDrawerTile drawer)) return false;
+        return channel == StorageChannel.ITEMS && drawer.getItemHandler() != null
+            || channel == StorageChannel.FLUIDS && drawer instanceof IFluidHandler;
     }
 
     @Override
@@ -47,30 +46,29 @@ public class DrawerExternalStorageHandler implements IExternalStorageHandler {
         if (!canHandle(te, d, channel, src)) {
             return null;
         }
-        return DrawerBridgeCache.itemMonitor((ControllableDrawerTile) te);
+        ControllableDrawerTile drawer = (ControllableDrawerTile) te;
+        if (channel == StorageChannel.FLUIDS) {
+            return new DrawerMEFluidInventoryHandler((IFluidHandler) drawer, d, drawer::getFluidHandler);
+        }
+        return DrawerBridgeCache.itemMonitor(drawer);
     }
 
     @Override
     @Optional.Method(modid = "thaumicenergistics")
     public boolean canHandle(TileEntity te, ForgeDirection d, IAEStackType<?> type, BaseActionSource mySrc) {
-        if (!(te instanceof ControllableDrawerTile drawer)) {
-            return false;
+        if (type == AEEssentiaStackType.ESSENTIA_STACK_TYPE) {
+            return te instanceof ControllableDrawerTile drawer && drawer.getAspectHandler() != null;
         }
-        if (type == AEItemStackType.ITEM_STACK_TYPE) {
-            return drawer.getItemHandler() != null;
-        }
-        return type == AEEssentiaStackType.ESSENTIA_STACK_TYPE && drawer.getAspectHandler() != null;
+        return IExternalStorageHandler.super.canHandle(te, d, type, mySrc);
     }
 
     @Override
     @Optional.Method(modid = "thaumicenergistics")
     public IMEInventory getInventory(TileEntity te, ForgeDirection d, IAEStackType<?> type, BaseActionSource src) {
-        if (!canHandle(te, d, type, src)) {
-            return null;
+        if (type == AEEssentiaStackType.ESSENTIA_STACK_TYPE) {
+            return canHandle(te, d, type, src) ? DrawerBridgeCache.aspectMonitor((ControllableDrawerTile) te) : null;
         }
-        ControllableDrawerTile drawer = (ControllableDrawerTile) te;
-        return type == AEItemStackType.ITEM_STACK_TYPE ? DrawerBridgeCache.itemMonitor(drawer)
-            : DrawerBridgeCache.aspectMonitor(drawer);
+        return IExternalStorageHandler.super.getInventory(te, d, type, src);
     }
 
     public static void invalidate(@Nonnull ControllableDrawerTile drawer) {
