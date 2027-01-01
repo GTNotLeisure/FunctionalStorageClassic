@@ -11,17 +11,13 @@ import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
-import com.hfstudio.functionalstorage.api.storage.AspectStorageKey;
 import com.hfstudio.functionalstorage.api.storage.BigAspectStack;
 import com.hfstudio.functionalstorage.api.storage.BigFluidStack;
 import com.hfstudio.functionalstorage.api.storage.BigItemStack;
-import com.hfstudio.functionalstorage.api.storage.FluidStorageKey;
-import com.hfstudio.functionalstorage.api.storage.ItemStorageKey;
+import com.hfstudio.functionalstorage.api.storage.IStorageHandler;
 import com.hfstudio.functionalstorage.api.storage.StorageResourceView;
+import com.hfstudio.functionalstorage.api.storage.StorageSnapshot;
 import com.hfstudio.functionalstorage.common.block.base.DrawerBlock;
-import com.hfstudio.functionalstorage.common.integration.Mods;
-import com.hfstudio.functionalstorage.common.tile.EssentiaDrawerTile;
-import com.hfstudio.functionalstorage.common.tile.FluidDrawerTile;
 import com.hfstudio.functionalstorage.common.tile.base.ControllableDrawerTile;
 import com.hfstudio.functionalstorage.common.tile.controller.AdaptiveMatrixTile;
 import com.hfstudio.functionalstorage.util.ItemUtil;
@@ -36,6 +32,8 @@ import thaumcraft.api.aspects.Aspect;
 /** Reports drawer contents, capacity, and lock state through Waila. */
 @Optional.Interface(iface = "mcp.mobius.waila.api.IWailaDataProvider", modid = "Waila", striprefs = true)
 public class DrawerWailaProvider implements IWailaDataProvider {
+
+    private static final int PREVIEW_LIMIT = 8;
 
     @Optional.Method(modid = "Waila")
     public static void register(IWailaRegistrar registrar) {
@@ -90,6 +88,10 @@ public class DrawerWailaProvider implements IWailaDataProvider {
                     + NumberFormatUtil.formatNumberCompact(amount)
                     + " / "
                     + NumberFormatUtil.formatNumberCompact(capacity));
+        }
+        int hidden = tag.getInteger("Hidden");
+        if (hidden > 0) {
+            tooltip.add(StatCollector.translateToLocalFormatted("functionalstorage.waila.more", hidden));
         }
         if (tag.getBoolean("Locked")) {
             String lockKey = tag.getBoolean("AllowAutomationIntoEmptyLockedSlots")
@@ -147,15 +149,6 @@ public class DrawerWailaProvider implements IWailaDataProvider {
         }
         tag.setBoolean("Locked", drawer.isLocked());
         tag.setBoolean("AllowAutomationIntoEmptyLockedSlots", drawer.allowsAutomationIntoEmptyLockedSlots());
-        if (drawer instanceof AdaptiveMatrixTile matrix) {
-            tag.setBoolean("AdaptivePowered", matrix.isPowered());
-            tag.setBoolean("AdaptiveUsesRf", AdaptiveMatrixTile.usesRf());
-            tag.setInteger("AdaptiveEnergy", matrix.getEnergyStored());
-            tag.setInteger("AdaptiveMaxEnergy", matrix.getMaxEnergyStored());
-            tag.setInteger("AdaptiveCost", matrix.getEnergyCostPerTick());
-            writeMatrixContents(matrix, tag);
-        }
-
         int upgrades = 0;
         for (int slot = 0; slot < drawer.getStorageUpgradeSlots(); slot++) {
             if (drawer.getStorageUpgrade(slot) != null) {
@@ -169,142 +162,65 @@ public class DrawerWailaProvider implements IWailaDataProvider {
         }
         tag.setInteger("Upgrades", upgrades);
 
-        if (!(tile instanceof AdaptiveMatrixTile)) {
-            if (tile instanceof FluidDrawerTile) {
-                writeFluidTanks((FluidDrawerTile) tile, tag);
-            } else if (Mods.Thaumcraft.isModLoaded() && tile instanceof EssentiaDrawerTile) {
-                writeAspectSlots((EssentiaDrawerTile) tile, tag);
-            } else {
-                writeItemSlots(drawer, tag);
-            }
+        int count;
+        if (drawer instanceof AdaptiveMatrixTile matrix) {
+            tag.setBoolean("AdaptivePowered", matrix.isPowered());
+            tag.setBoolean("AdaptiveUsesRf", AdaptiveMatrixTile.usesRf());
+            tag.setInteger("AdaptiveEnergy", matrix.getEnergyStored());
+            tag.setInteger("AdaptiveMaxEnergy", matrix.getMaxEnergyStored());
+            tag.setInteger("AdaptiveCost", matrix.getEnergyCostPerTick());
+            count = writeAggregate(tag, matrix.getItemHandler(), 0);
+            count = writeAggregate(tag, matrix.getFluidHandler(), count);
+            count = writeAggregate(tag, matrix.getAspectHandler(), count);
+        } else {
+            count = writeSlots(tag, drawer.getActiveStorage());
         }
+        tag.setInteger("Slots", Math.min(count, PREVIEW_LIMIT));
+        tag.setInteger("Hidden", Math.max(0, count - PREVIEW_LIMIT));
         return tag;
     }
 
-    private void writeMatrixContents(AdaptiveMatrixTile matrix, NBTTagCompound tag) {
-        int index = 0;
-        if (matrix.getItemHandler() != null) {
-            for (StorageResourceView<BigItemStack, ItemStorageKey> view : StorageResourceView
-                .aggregate(matrix.getItemHandler())) {
-                NBTTagCompound item = new NBTTagCompound();
-                view.getSnapshot()
-                    .getTemplate()
-                    .writeToNBT(item);
-                tag.setTag("Item" + index, item);
-                tag.setLong(
-                    "Amount" + index,
-                    view.getSnapshot()
-                        .getAmount());
-                tag.setLong("Capacity" + index, view.getCapacity());
-                index++;
-            }
+    private int writeSlots(NBTTagCompound tag, IStorageHandler<?, ?> handler) {
+        if (handler == null) return 0;
+        int count = 0;
+        int slots = handler.getStorageCount();
+        for (int slot = 0; slot < slots; slot++) {
+            StorageSnapshot<?, ?> snapshot = handler.getSnapshot(slot);
+            if (!snapshot.hasTemplate()) continue;
+            if (count < PREVIEW_LIMIT) writeEntry(tag, count, snapshot, handler.getCapacity(slot));
+            count++;
         }
-        if (matrix.getFluidHandler() != null) {
-            for (StorageResourceView<BigFluidStack, FluidStorageKey> view : StorageResourceView
-                .aggregate(matrix.getFluidHandler())) {
-                NBTTagCompound fluid = new NBTTagCompound();
-                view.getSnapshot()
-                    .getTemplate()
-                    .writeToNBT(fluid);
-                tag.setTag("Fluid" + index, fluid);
-                tag.setLong(
-                    "Amount" + index,
-                    view.getSnapshot()
-                        .getAmount());
-                tag.setLong("Capacity" + index, view.getCapacity());
-                index++;
-            }
-        }
-        if (matrix.getAspectHandler() != null) writeMatrixAspects(matrix, tag, index);
-        else tag.setInteger("Slots", index);
+        return count;
     }
 
-    @Optional.Method(modid = "Thaumcraft")
-    private void writeMatrixAspects(AdaptiveMatrixTile matrix, NBTTagCompound tag, int index) {
-        for (StorageResourceView<BigAspectStack, AspectStorageKey> view : StorageResourceView
-            .aggregate(matrix.getAspectHandler())) {
+    private int writeAggregate(NBTTagCompound tag, IStorageHandler<?, ?> handler, int offset) {
+        if (handler == null) return offset;
+        var views = StorageResourceView.aggregate(handler);
+        for (int index = 0; index < views.size() && offset + index < PREVIEW_LIMIT; index++) {
+            var view = views.get(index);
+            writeEntry(tag, offset + index, view.getSnapshot(), view.getCapacity());
+        }
+        return offset + views.size();
+    }
+
+    private void writeEntry(NBTTagCompound tag, int index, StorageSnapshot<?, ?> snapshot, long capacity) {
+        if (snapshot instanceof BigItemStack item) {
+            tag.setTag(
+                "Item" + index,
+                item.getTemplate()
+                    .writeToNBT(new NBTTagCompound()));
+        } else if (snapshot instanceof BigFluidStack fluid) {
+            tag.setTag(
+                "Fluid" + index,
+                fluid.getTemplate()
+                    .writeToNBT(new NBTTagCompound()));
+        } else if (snapshot instanceof BigAspectStack aspect) {
             tag.setString(
                 "Aspect" + index,
-                view.getSnapshot()
-                    .getAspect()
+                aspect.getKey()
                     .getTag());
-            tag.setLong(
-                "Amount" + index,
-                view.getSnapshot()
-                    .getAmount());
-            tag.setLong("Capacity" + index, view.getCapacity());
-            index++;
         }
-        tag.setInteger("Slots", index);
-    }
-
-    private void writeItemSlots(ControllableDrawerTile drawer, NBTTagCompound tag) {
-        if (drawer.getItemHandler() == null) {
-            return;
-        }
-        int count = drawer.getItemHandler()
-            .getStorageCount();
-        tag.setInteger("Slots", count);
-        for (int index = 0; index < count; index++) {
-            BigItemStack snapshot = drawer.getItemHandler()
-                .getSnapshot(index);
-            ItemStack template = snapshot.getTemplate();
-            if (template == null) {
-                continue;
-            }
-            NBTTagCompound item = new NBTTagCompound();
-            template.writeToNBT(item);
-            tag.setTag("Item" + index, item);
-            tag.setLong("Amount" + index, snapshot.getAmount());
-            tag.setLong(
-                "Capacity" + index,
-                drawer.getItemHandler()
-                    .getCapacity(index));
-        }
-    }
-
-    private void writeFluidTanks(FluidDrawerTile tile, NBTTagCompound tag) {
-        int count = tile.getFluidHandler()
-            .getStorageCount();
-        tag.setInteger("Slots", count);
-        for (int index = 0; index < count; index++) {
-            BigFluidStack snapshot = tile.getFluidHandler()
-                .getSnapshot(index);
-            if (snapshot.getTemplate() == null) {
-                continue;
-            }
-            NBTTagCompound fluid = new NBTTagCompound();
-            snapshot.getTemplate()
-                .writeToNBT(fluid);
-            tag.setTag("Fluid" + index, fluid);
-            tag.setLong("Amount" + index, snapshot.getAmount());
-            tag.setLong(
-                "Capacity" + index,
-                tile.getFluidHandler()
-                    .getCapacity(index));
-        }
-    }
-
-    @Optional.Method(modid = "Thaumcraft")
-    private void writeAspectSlots(EssentiaDrawerTile tile, NBTTagCompound tag) {
-        int count = tile.getAspectHandler()
-            .getStorageCount();
-        tag.setInteger("Slots", count);
-        for (int index = 0; index < count; index++) {
-            BigAspectStack snapshot = tile.getAspectHandler()
-                .getSnapshot(index);
-            if (snapshot.getAspect() == null) {
-                continue;
-            }
-            tag.setString(
-                "Aspect" + index,
-                snapshot.getAspect()
-                    .getTag());
-            tag.setLong("Amount" + index, snapshot.getAmount());
-            tag.setLong(
-                "Capacity" + index,
-                tile.getAspectHandler()
-                    .getCapacity(index));
-        }
+        tag.setLong("Amount" + index, snapshot.getAmount());
+        tag.setLong("Capacity" + index, capacity);
     }
 }

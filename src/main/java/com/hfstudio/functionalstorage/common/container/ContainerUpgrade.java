@@ -1,9 +1,12 @@
 package com.hfstudio.functionalstorage.common.container;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import com.hfstudio.functionalstorage.FunctionalStorage;
@@ -208,8 +211,16 @@ public class ContainerUpgrade extends Container implements GhostFilterMenu {
             ItemStack installed = getStack();
             if (stack == null || installed != null && installed.stackSize > getSlotStackLimit()) return false;
             return getSlotIndex() == 0 ? upgrade instanceof BreakerUpgradeItem && stack.getMaxStackSize() == 1
-                : getSlotIndex() == 1 ? stack.getItem() == RegistrationHandler.speedUpgradeAugment
-                    : stack.getItem() == RegistrationHandler.efficiencyUpgradeAugment;
+                : stack.getItem() == getAugment();
+        }
+
+        @Nullable
+        public Item getAugment() {
+            return switch (getSlotIndex()) {
+                case 1 -> RegistrationHandler.speedUpgradeAugment;
+                case 2 -> RegistrationHandler.efficiencyUpgradeAugment;
+                default -> null;
+            };
         }
 
         @Override

@@ -13,6 +13,7 @@ import org.lwjgl.opengl.GL11;
 
 import com.hfstudio.functionalstorage.FunctionalStorage;
 import com.hfstudio.functionalstorage.client.integration.NEIGuiIntegration;
+import com.hfstudio.functionalstorage.common.block.base.DrawerBlock;
 import com.hfstudio.functionalstorage.common.container.ContainerDrawer;
 import com.hfstudio.functionalstorage.common.integration.Mods;
 import com.hfstudio.functionalstorage.common.item.upgrade.AutomationUpgradeItem;
@@ -127,6 +128,15 @@ public class GuiDrawer extends GuiStorage {
             layout.upgradeY() - 11,
             LABEL_COLOUR);
         if (showsDrawerFace()) drawEntries();
+    }
+
+    @Override
+    public int getFilterSlotAt(int mouseX, int mouseY) {
+        if (!showsDrawerFace()) return super.getFilterSlotAt(mouseX, mouseY);
+        if (!tile.isLocked() || menu().isTransferViewVirtual()) return -1;
+        int slot = ((DrawerBlock) tile.getBlockType()).getFaceLayout()
+            .slotAt((mouseX - guiLeft - 64) / 48D, (mouseY - guiTop - 16) / 48D);
+        return slot < menu().getVisibleStorageSlots() ? slot : -1;
     }
 
     @Override

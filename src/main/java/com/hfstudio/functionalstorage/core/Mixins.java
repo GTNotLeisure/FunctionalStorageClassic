@@ -21,6 +21,10 @@ public enum Mixins implements IMixins {
         new MixinBuilder().addCommonMixins("thaumicenergistics.MixinEssentiaTileContainerHelper")
             .addRequiredMod(Mods.ThaumicEnergistics)
             .setPhase(Phase.LATE)),
+    HOLO_INVENTORY_FLUID_BANS(new MixinBuilder()
+        .addCommonMixins("holoinventory.MixinServerEventHandler", "holoinventory.MixinFluidHandlerData")
+        .addRequiredMod(Mods.HoloInventory)
+        .setPhase(Phase.LATE)),
     JABBA_DRAWER_DOLLY(new MixinBuilder().addCommonMixins("jabba.MixinItemBarrelMover")
         .addRequiredMod(Mods.Jabba)
         .setPhase(Phase.LATE)),

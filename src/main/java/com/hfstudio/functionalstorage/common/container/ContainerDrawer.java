@@ -45,6 +45,8 @@ import com.hfstudio.functionalstorage.common.integration.serverutilities.ServerU
 import com.hfstudio.functionalstorage.common.integration.thaumcraft.EssentiaContainerRegistry;
 import com.hfstudio.functionalstorage.common.interaction.FluidContainerInteraction;
 import com.hfstudio.functionalstorage.common.inventory.adapter.UpgradeSlotInventory;
+import com.hfstudio.functionalstorage.common.inventory.base.BigAspectHandler;
+import com.hfstudio.functionalstorage.common.inventory.base.BigFluidHandler;
 import com.hfstudio.functionalstorage.common.item.upgrade.AutomationUpgradeItem;
 import com.hfstudio.functionalstorage.common.item.upgrade.RedstoneUpgradeItem;
 import com.hfstudio.functionalstorage.common.network.StorageSnapshotMessage;
@@ -489,10 +491,29 @@ public class ContainerDrawer extends Container
 
     @Override
     public void applyFilter(EntityPlayer player, int slot, ItemStack template) {
-        if (!isTransferViewVirtual() && canInteractWith(player)
-            && slot >= 0
-            && slot < storageSlotCount
-            && tile.setItemFilter(slot, template)) detectAndSendChanges();
+        if (isTransferViewVirtual() || slot < 0
+            || slot >= storageSlotCount
+            || !tile.isLocked()
+            || !canInteractWith(player)) return;
+        if (setDrawerFilter(slot, template)) detectAndSendChanges();
+    }
+
+    private boolean setDrawerFilter(int slot, ItemStack template) {
+        if (tile.getFluidHandler() instanceof BigFluidHandler fluids) {
+            FluidStack fluid = FluidContainerInteraction.getContainedFluid(template);
+            return fluid != null && fluids.supportsFill(slot)
+                && fluids.setSlotFilter(slot, new BigFluidStack(fluid, 0L));
+        }
+        if (tile.getAspectHandler() instanceof BigAspectHandler aspects) {
+            return setAspectFilter(aspects, slot, template);
+        }
+        return tile.setItemFilter(slot, template);
+    }
+
+    @Optional.Method(modid = "Thaumcraft")
+    private boolean setAspectFilter(BigAspectHandler aspects, int slot, ItemStack template) {
+        Aspect aspect = EssentiaContainerRegistry.getContainedAspect(template);
+        return aspect != null && aspects.setSlotFilter(slot, new BigAspectStack(aspect, 0L));
     }
 
     @Override

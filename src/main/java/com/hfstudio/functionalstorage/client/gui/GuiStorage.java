@@ -72,7 +72,7 @@ public abstract class GuiStorage extends BaseGUI {
     }
 
     public int getFilterSlotAt(int mouseX, int mouseY) {
-        if (!tile.isLocked() || tile.getItemHandler() == null) return -1;
+        if (!tile.isLocked() || menu().isTransferViewVirtual()) return -1;
         Slot slot = storageSlotAt(mouseX, mouseY);
         return slot == null ? -1 : slot.getSlotIndex();
     }

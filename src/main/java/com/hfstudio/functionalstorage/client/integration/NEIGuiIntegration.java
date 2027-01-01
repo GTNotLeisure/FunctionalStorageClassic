@@ -12,6 +12,7 @@ import com.hfstudio.functionalstorage.api.storage.BigFluidStack;
 import com.hfstudio.functionalstorage.client.gui.GuiStorage;
 import com.hfstudio.functionalstorage.client.gui.GuiUpgrade;
 import com.hfstudio.functionalstorage.common.container.ContainerDrawer;
+import com.hfstudio.functionalstorage.common.interaction.FluidContainerInteraction;
 import com.hfstudio.functionalstorage.common.network.GhostFilterMessage;
 import com.hfstudio.functionalstorage.common.tile.controller.AdaptiveMatrixTile;
 
@@ -25,6 +26,7 @@ import codechicken.nei.api.ItemFilter;
 import codechicken.nei.guihook.GuiContainerManager;
 import codechicken.nei.guihook.IContainerObjectHandler;
 import codechicken.nei.item.ItemFluidDisplay;
+import codechicken.nei.recipe.StackInfo;
 import cpw.mods.fml.common.Optional;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -117,11 +119,19 @@ public class NEIGuiIntegration implements INEIGuiHandler, IContainerObjectHandle
     }
 
     private static boolean markFilter(GuiContainer gui, int x, int y, ItemStack stack, int button) {
-        if (stack == null || stack.getItem() == null || (button != 0 && button != 1)) return false;
+        if (stack == null || stack.getItem() == null || (button < 0 || button > 2)) return false;
         int slot = gui instanceof GuiUpgrade upgrade ? upgrade.getFilterSlotAt(x, y)
             : gui instanceof GuiStorage drawer ? drawer.getFilterSlotAt(x, y) : -1;
         if (slot < 0) return false;
-        FunctionalStorage.network.sendToServer(new GhostFilterMessage(gui.inventorySlots.windowId, slot, stack));
+        ItemStack template = stack;
+        if (gui instanceof GuiStorage drawer && drawer.getTile()
+            .getFluidHandler() != null && FluidContainerInteraction.getContainedFluid(stack) == null) {
+            // Normalize display stacks such as GregTech's fluid icons on the client.
+            FluidStack fluid = StackInfo.getFluid(stack);
+            if (fluid == null) return false;
+            template = ItemFluidDisplay.createStack(fluid.getFluid(), 1L);
+        }
+        FunctionalStorage.network.sendToServer(new GhostFilterMessage(gui.inventorySlots.windowId, slot, template));
         stack.stackSize = 0;
         return true;
     }

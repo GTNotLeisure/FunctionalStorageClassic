@@ -184,7 +184,7 @@ public class FluidContainerInteraction {
                     contained,
                     exchange,
                     prepareLockedSlot,
-                    restrictToSelected) || fillMutable(handler, slot, single, container, exchange, selected);
+                    restrictToSelected);
             }
             return fillMutable(handler, slot, single, container, exchange, selected);
         }
@@ -331,31 +331,29 @@ public class FluidContainerInteraction {
         IFluidContainerItem container, FluidStack fluid, Consumer<ItemStack> exchange,
         BiFunction<Integer, BigFluidStack, Runnable> prepareLockedSlot, boolean matchingOnly) {
         BigFluidStack request = new BigFluidStack(fluid, fluid.amount);
-        FluidStack simulated = container.drain(single, fluid.amount, false);
-        if (simulated == null || simulated.amount != fluid.amount || !simulated.isFluidEqual(fluid)) {
-            return false;
-        }
         Runnable rollbackFilter = prepareLockedSlot == null ? () -> {} : prepareLockedSlot.apply(slot, request);
-        if (rollbackFilter == null) {
+        if (rollbackFilter == null) return false;
+
+        BigFluidStack accepted = insert(handler, slot, request, StorageAction.SIMULATE, matchingOnly).getProcessed();
+        if (accepted.isEmpty()) {
+            rollbackFilter.run();
             return false;
         }
-        if (!insert(handler, slot, request, StorageAction.SIMULATE, matchingOnly).isComplete()) {
+
+        // Drain the detached container first so a failed drain cannot change the drawer.
+        int amount = (int) accepted.getAmount();
+        FluidStack drained = container.drain(single, amount, true);
+        if (drained == null || drained.amount != amount || !accepted.isSameType(drained)) {
             rollbackFilter.run();
             return false;
         }
         TransferResult<BigFluidStack, FluidStorageKey> executed = insert(
             handler,
             slot,
-            request,
+            accepted,
             StorageAction.EXECUTE,
             matchingOnly);
         if (!executed.isComplete()) {
-            rollbackInserted(handler, slot, executed);
-            rollbackFilter.run();
-            return false;
-        }
-        FluidStack drained = container.drain(single, fluid.amount, true);
-        if (drained == null || drained.amount != fluid.amount || !drained.isFluidEqual(fluid)) {
             rollbackInserted(handler, slot, executed);
             rollbackFilter.run();
             return false;

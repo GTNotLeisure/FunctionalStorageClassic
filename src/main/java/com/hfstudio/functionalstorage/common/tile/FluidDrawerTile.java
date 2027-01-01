@@ -118,8 +118,7 @@ public class FluidDrawerTile extends ControllableDrawerTile implements IFluidHan
             .hasTemplate()) {
             return () -> {};
         }
-        if (!handler.supportsFill(slot) || handler.getCapacity(slot) < request.getAmount()
-            || !handler.setSlotFilter(slot, request.withAmount(0L))) {
+        if (!handler.supportsFill(slot) || !handler.setSlotFilter(slot, request.withAmount(0L))) {
             return null;
         }
         return () -> {

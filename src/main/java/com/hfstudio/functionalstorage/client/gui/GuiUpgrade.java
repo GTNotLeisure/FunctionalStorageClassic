@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.ResourceLocation;
@@ -301,6 +302,25 @@ public class GuiUpgrade extends GuiContainer {
         super.drawScreen(x, y, partial);
         ItemStack stack = container.getUpgradeStack();
         List<String> lines = new ArrayList<>();
+        for (Slot slot : container.inventorySlots) {
+            if (!(slot instanceof ContainerUpgrade.AttachmentSlot attachment)) break;
+            if (slot.getHasStack() || !func_146978_c(slot.xDisplayPosition, slot.yDisplayPosition, 16, 16, x, y))
+                continue;
+            Item augment = attachment.getAugment();
+            if (augment != null) {
+                lines.add(
+                    StatCollector.translateToLocalFormatted(
+                        "functionalstorage.gui.augment_slot",
+                        text(augment.getUnlocalizedName() + ".name")));
+                lines.add(
+                    StatCollector.translateToLocalFormatted(
+                        "functionalstorage.gui.augment_limit",
+                        attachment.getSlotStackLimit()));
+            } else if (stack.getItem() instanceof BreakerUpgradeItem) {
+                lines.add(text("functionalstorage.gui.breaker_tool"));
+            }
+            break;
+        }
         int filter = getFilterSlotAt(x, y);
         if (filter >= 0) {
             ItemStack item = UpgradeSettings.getFilter(stack, filter);
